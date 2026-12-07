@@ -24,13 +24,13 @@ async function draftTx(mode, fn) {
   });
 }
 let draftTimer = 0, draftOff = false;
-// 저장 대상 밖: 내 맥 연결(키트 서버)·발표 창은 원본이 따로 있다
-const draftable = () => !!S.orig && !S.server && !S.live;
+// 저장 대상 밖: 발표 창은 원본이 따로 있다. 내 맥 연결(서버 모드)도 보관한다 — 서버 저장 전에 창이 닫혀도 수정이 남게(modes.js가 같은 주소일 때만 되살린다)
+const draftable = () => !!S.orig && !S.live;
 async function draftWrite() {
   const id = draftTab(); if (!id || !draftable()) return;
   if (S.editing) return; // 입력 중인 글자는 확정된 뒤(변경 기록) 다시 불린다
   const files = [...S.files].map(([p, v]) => [p, v && v.file ? v.file : v]).filter(([, f]) => f instanceof Blob);
-  const rec = { v: 1, time: Date.now(), name: S.name, saveName: S.saveName || '', dirty: isDirty() || !!S.commentChanged, text: withComments(exportText()), files };
+  const rec = { v: 1, time: Date.now(), path: location.pathname, name: S.name, saveName: S.saveName || '', dirty: isDirty() || !!S.commentChanged, text: withComments(exportText()), files };
   await draftTx('readwrite', (st) => st.put(rec, id));
   // 새로고침 때 editor.html 머리가 IndexedDB를 기다리지 않고 첫 화면을 건너뛸지 정하는 표시
   try { sessionStorage.setItem('he-draft', '1'); } catch (e) { /* 표시를 못 남기면 예전처럼 첫 화면이 잠깐 보인다 */ }

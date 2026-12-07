@@ -38,7 +38,7 @@ on('#bColorMore',()=>{const i=$('#iColor');try{i.showPicker()}catch(e){i.click()
 // 코멘트와 AI
 on('#bComment',()=>setCommentMode(S.mode!=='comment'));
 on('#bAI',async()=>{closePop();const n=H.commentCount();if(!n){msg(tt('msg.needComment'));setCommentMode(true);return}
- if(S.server){$('#bAI').disabled=true;msg(tt('msg.aiStart',{n}));const r=await H.aiApply();$('#bAI').disabled=false;if(r.error)msg(tt('msg.aiFail',{e:r.error}));else{setCommentMode(false);msg(tt('msg.aiDone',{summary:r.summary?': '+r.summary:'',backup:String(r.backup||'').split(/[\\/]/).pop()}))}comments();return}
+ if(S.serverAI){$('#bAI').disabled=true;msg(tt('msg.aiStart',{n}));const r=await H.aiApply();$('#bAI').disabled=false;if(r.error)msg(tt('msg.aiFail',{e:r.error}));else{setCommentMode(false);msg(tt('msg.aiDone',{summary:r.summary?': '+r.summary:'',backup:String(r.backup||'').split(/[\\/]/).pop()}))}comments();return}
  // ③b: 복사가 실제로 됐을 때만 「복사했습니다」. 복사 뒤 코멘트 모드는 끈다. 큰 파일은 HTML 없이 복사됐다고 상태 줄에 알린다.
  const text=H.aiPrompt();let ok=false;
  try{await navigator.clipboard.writeText(text);ok=true}catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy')}catch(e2){ok=false}ta.remove()}

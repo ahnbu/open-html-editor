@@ -82,7 +82,7 @@ async function save() {
     try { const res = await fetch('/api/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ html: text, chapters: chapterData(clone) }) }); j = await res.json(); ok = res.ok && !j.error; }
     catch (e) { j = { error: e.message }; }
     if (!ok) { ui().onSaveFailed(j.error || ''); return j; }
-    savedNow(); ui().onSaved(j); announceSaved(j); return j;
+    savedNow(); if (api.draftNow) api.draftNow(); ui().onSaved(j); announceSaved(j); return j;
   }
   return saveLocal(await withHandoff(withComments(text), false), false);
 }

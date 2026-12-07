@@ -7,7 +7,7 @@ const t=(k,v)=>window.HE_T(k,v),tt=(k,v)=>window.HE_TT(k,v);
 const REASON={el:'need.el',many:'need.many',img:'need.img',cell:'need.cell'};
 const msg=(t)=>{$('#msg').textContent=t};
 // 언어에 따라 바뀌는 버튼 이름. 막대 아이콘은 글자가 없어 말풍선(title)과 aria-label이 이름이다.
-function aiLabels(){const k=S.server?'btn.aiApply':'btn.aiCopy';$('#aiLabel').innerHTML=t(k);const tip=tt(S.server?'btn.aiApplyTip':'btn.aiCopyTip');$('#bAI').title=tip;$('#bAI').setAttribute('aria-label',tt(k));$('#bAI').dataset.t=tip;/* 아이콘: 사이트는 복사(겹친 네모), 내 맥 연결 모드는 반짝이(계획 _docs/20261110_01 4번) */$('#bAI').classList.toggle('apply',!!S.server)}
+function aiLabels(){const k=S.serverAI?'btn.aiApply':'btn.aiCopy';$('#aiLabel').innerHTML=t(k);const tip=tt(S.serverAI?'btn.aiApplyTip':'btn.aiCopyTip');$('#bAI').title=tip;$('#bAI').setAttribute('aria-label',tt(k));$('#bAI').dataset.t=tip;/* 아이콘: 사이트는 복사(겹친 네모), 내 맥 연결 모드는 반짝이(계획 _docs/20261110_01 4번) */$('#bAI').classList.toggle('apply',!!S.serverAI)}
 aiLabels();
 // 메뉴 열림 표시: 메뉴를 여는 버튼마다 aria-expanded를 메뉴 상태에 맞춘다
 function syncMenus(){document.querySelectorAll('[data-menu]').forEach((b)=>{const m=$('#'+b.dataset.menu);if(m)b.setAttribute('aria-expanded',m.classList.contains('open')?'true':'false')})}

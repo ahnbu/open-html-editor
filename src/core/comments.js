@@ -26,7 +26,7 @@ api.aiPrompt = aiPrompt;
 api.commentCount = () => cleanComments().length;
 // 개인 로컬 모드: 서버가 내 맥의 클로드를 불러 코멘트대로 원본을 고치고 다시 조립한다.
 async function aiApply() {
-  if (!S.server) return { error: T('ai.errLocal') };
+  if (!S.serverAI) return { error: T('ai.errLocal') };
   const list = cleanComments(); if (!list.length) return { error: T('ai.errNone') };
   if (isDirty()) { const j = await save(); if (j && j.error) return j; }
   let res; try { res = await fetch('/api/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ comments: list }) }).then((r) => r.json()); } catch (e) { return { error: e.message }; }
