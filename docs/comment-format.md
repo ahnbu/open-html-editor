@@ -41,7 +41,7 @@ Any tool or AI can read it, apply the comments, and delete the block.
 | `comments[].target` | string | Up to 80 characters of the text (or `alt`, or tag name) of the element under the pin. Helps find the spot. |
 | `comments[].text` | string | What to change. Comments with empty text are never saved. |
 
-How the editor finds slides/pages/sections: see `src/core/view-mode.js` (deck selectors first, otherwise the top-level blocks of `<body>`).
+How the editor finds slides/pages/sections: see `src/core/view-mode.js` (deck selectors first, then same-size landscape blocks, otherwise the top-level blocks of `<body>`).
 
 ## Rules for tools that apply comments
 

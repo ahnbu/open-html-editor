@@ -34,7 +34,7 @@ function replaceOne(r, b) {
 async function revealRange(r) {
   const el = r.startContainer.parentElement; if (!el) return;
   const k = slides().findIndex((s) => s.contains(el));
-  if (!isDoc()) { if (k >= 0 && k !== S.cur) await goTo(k); return; }
+  if (!isDoc()) { if (k >= 0 && k !== S.cur) await goTo(k); if (!S.flow) return; } // 늘어선 덱은 장이 창보다 클 수 있어 아래에서 자리까지 굴린다
   const rr = r.getBoundingClientRect(), y = S.win.scrollY + rr.top - S.win.innerHeight / 3;
   if (rr.top < 0 || rr.bottom > S.win.innerHeight) { S.docPin = null; S.win.scrollTo({ top: Math.max(0, y), behavior: 'instant' }); }
 }

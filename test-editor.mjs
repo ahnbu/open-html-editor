@@ -227,7 +227,7 @@ await test('발표 보기: 바깥 화면이 있으면 그 화면으로 옮기고
 });
 await fresh();
 await test('발표자 노트: 적으면 저장 파일의 그 장에 남고 되돌리기로 지워짐', async () => {
-  await p.click('#notesIn'); await p.keyboard.type('여기서 질문 받기'); const html = await saved();
+  await p.click('#bNotes'); await p.click('#notesIn'); await p.keyboard.type('여기서 질문 받기'); const html = await saved();
   const kept = /<section[^>]*id="a"[^>]*data-speaker-notes="여기서 질문 받기"|data-speaker-notes="여기서 질문 받기"[^>]*id="a"/.test(html);
   await p.click('#bUndo'); await p.waitForTimeout(100);
   const gone = await p.evaluate(() => window.HE.noteOf(0) === '' && document.querySelector('#notesIn').value === '');
@@ -305,7 +305,7 @@ if (capDir) { // 상태별 캡처
   const m = await q3.evaluate(() => { const f = document.querySelector('#stage').getBoundingClientRect(), r = window.HE.S.doc.getElementById('lo').getBoundingClientRect(); return { x: f.left + r.left + r.width / 2, y: f.top + r.top + r.height / 2 }; });
   await q3.mouse.click(m.x, m.y); await q3.waitForTimeout(500);
   const hint = await q3.textContent('#msg');
-  results['겹침: 안내를 상태 칸에 띄움'] = hint.includes('아래 요소');
+  results['겹침: 상태 칸에 설명을 띄우지 않음'] = hint === '';
   await q3.mouse.click(m.x, m.y); await q3.waitForTimeout(500);
   const low = await q3.evaluate(() => window.HE.S.sel[0]?.id);
   await q3.mouse.dblclick(m.x, m.y); await q3.waitForTimeout(200);
@@ -317,7 +317,7 @@ if (capDir) { // 상태별 캡처
   await q4.mouse.dblclick(m.x, m.y); await q4.waitForTimeout(200);
   results['겹침: 처음 더블클릭은 맨 위 글자'] = await q4.evaluate(() => window.HE.S.editing?.id === 'hi');
   await q4.close();
-  for (const k of ['겹침: 안내를 상태 칸에 띄움', '겹침: 내려간 글자를 더블클릭하면 그 글자', '겹침: 처음 더블클릭은 맨 위 글자']) console.log(results[k] ? '통과' : '실패', k);
+  for (const k of ['겹침: 상태 칸에 설명을 띄우지 않음','겹침: 내려간 글자를 더블클릭하면 그 글자', '겹침: 처음 더블클릭은 맨 위 글자']) console.log(results[k] ? '통과' : '실패', k);
 }
 // 주소로 여는 경우: 발표 중 편집과 처음 장 지정. 주소가 없으면 그대로인지도 본다.
 {
@@ -477,8 +477,8 @@ if (capDir) { // 상태별 캡처
 
 // 펼친 메뉴(계획 _docs/20261105_06): 처음 열면 펼친 메뉴, 「메뉴 접기」로 한 줄 막대, 기억, 키보드, 하위 메뉴 자리, 좁은 폭
 async function ribbonTests(shot) {
-  const IDS = ['bUndo', 'bRedo', 'bFind', 'bText', 'bImgAdd', 'bBold', 'bColor', 'bSize', 'bAlignMenu', 'bDup', 'mArr', 'bImg', 'mTbl', 'bDel', 'bSDup', 'bSPrev', 'bSNext', 'bSDel', 'bSteps', 'bComment', 'bAI', 'bGrid', 'bView'];
-  const GROUPS = { edit: ['bUndo', 'bRedo', 'bFind'], insert: ['bText', 'bImgAdd'], text: ['bBold', 'bColor', 'bSize', 'bAlignMenu'], object: ['bDup', 'mArr', 'bImg', 'mTbl', 'bDel'], slide: ['bSDup', 'bSPrev', 'bSNext', 'bSDel'], review: ['bComment', 'bAI'], view: ['bGrid', 'bView', 'bSteps'] };
+  const IDS = ['bUndo', 'bRedo', 'bFind', 'bText', 'bImgAdd', 'bBold', 'bColor', 'bSize', 'bAlignMenu', 'bDup', 'mArr', 'bImg', 'mTbl', 'bDel', 'bSDup', 'bSPrev', 'bSNext', 'bSDel', 'bSteps', 'bComment', 'bAI', 'bGrid', 'bView', 'bNotes'];
+  const GROUPS = { edit: ['bUndo', 'bRedo', 'bFind'], insert: ['bText', 'bImgAdd'], text: ['bBold', 'bColor', 'bSize', 'bAlignMenu'], object: ['bDup', 'mArr', 'bImg', 'mTbl', 'bDel'], slide: ['bSDup', 'bSPrev', 'bSNext', 'bSDel'], review: ['bComment', 'bAI'], view: ['bGrid', 'bView', 'bNotes', 'bSteps'] };
   const rc = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' });
   const r = await rc.newPage(); r.on('pageerror', (e) => { results.pageErrors = (results.pageErrors || 0) + 1; console.log('페이지 오류', e.message.slice(0, 160)); });
   await r.goto(EDITOR); await r.setInputFiles('#openFile', deckPath); await r.waitForFunction(() => window.HE.S.doc && window.HE.slides().length > 0); await r.waitForTimeout(400);
@@ -486,7 +486,7 @@ async function ribbonTests(shot) {
   const pt = async (sel) => r.evaluate((sel) => { const e = window.HE.S.doc.querySelector(sel), f = document.querySelector('#stage').getBoundingClientRect(), b = e.getBoundingClientRect(); return { x: f.left + b.left + b.width / 2, y: f.top + b.top + b.height / 2 }; }, sel);
   const pick = async (sel) => { const c = await pt(sel); await r.mouse.click(c.x, c.y); await r.waitForTimeout(120); };
   const away = () => r.mouse.click(1270, 890);
-  await test('펼친 메뉴: 처음 열면 펼침(리본 보임·한 줄 막대 숨김·「메뉴 접기」)', async () => { await shot(r, 'ribbon_1280.png'); return r.evaluate(() => document.body.classList.contains('rb-open') && !document.querySelector('#ribbon').hidden && document.querySelector('#ribbon').offsetHeight > 60 && document.querySelector('#bar').offsetWidth === 0 && document.querySelector('#bFold').getAttribute('aria-expanded') === 'true' && document.querySelector('#bFold .fl').textContent === '메뉴 접기'); });
+  await test('펼친 메뉴: 처음 열면 펼침(리본 보임·한 줄 막대 숨김·접기 버튼은 아이콘만, 이름 「메뉴 접기」)', async () => { await shot(r, 'ribbon_1280.png'); return r.evaluate(() => document.body.classList.contains('rb-open') && !document.querySelector('#ribbon').hidden && document.querySelector('#ribbon').offsetHeight > 60 && document.querySelector('#bar').offsetWidth === 0 && document.querySelector('#bFold').getAttribute('aria-expanded') === 'true' && document.querySelector('#bFold').textContent.trim() === '' && document.querySelector('#bFold').title === '메뉴 접기' && document.querySelector('#bFold').getAttribute('aria-label') === '메뉴 접기'); });
   await test('펼친 메뉴: 묶음 7개와 묶음별 버튼(같은 요소, id 하나씩)', async () => await ids1() && r.evaluate((G) => Object.entries(G).every(([slot, ids]) => { const box = document.querySelector('#ribbon [data-slot="' + slot + '"]'); const got = [...box.children].map((e) => (e.matches('.menuwrap,.sub') ? e.firstElementChild.id : e.id)).filter(Boolean); return JSON.stringify(got) === JSON.stringify(ids); }) && document.querySelectorAll('#ribbon .rg').length === 7, GROUPS));
   await test('펼친 메뉴: 버튼 누름 영역 44px 이상·보이는 이름', async () => r.evaluate((ids) => ids.every((id) => { const e = document.getElementById(id), b = e.getBoundingClientRect(), rl = e.querySelector('.rl'); return b.width >= 44 && b.height >= 44 && rl && rl.offsetWidth > 0 && rl.textContent.trim().length > 0; }), IDS));
   await test('펼친 메뉴: 꺼짐 — 고른 것 없으면 굵게 꺼짐(색 #7A726A, 따뜻한 회색 톤, 불투명도 1), 고르면 켜짐', async () => { const off = await r.evaluate(() => { const e = document.querySelector('#bBold'), cs = getComputedStyle(e); return e.disabled && cs.color === 'rgb(122, 114, 106)' && cs.opacity === '1'; }); await pick('.box'); await shot(r, 'ribbon_selected_1280.png'); const on = await r.evaluate(() => !document.querySelector('#bBold').disabled); return off && on; });
@@ -505,7 +505,7 @@ async function ribbonTests(shot) {
   await test('언어 버튼: 「한 | EN」, 읽기 이름 한국어·English', async () => r.evaluate(() => { const k = document.querySelector('#title .lang [data-lang=ko]'), e = document.querySelector('#title .lang [data-lang=en]'); return k.textContent.trim() === '한' && k.getAttribute('aria-label') === '한국어' && e.textContent.trim() === 'EN' && e.getAttribute('aria-label') === 'English' && document.querySelector('#land .lang [data-lang=ko]').textContent.trim() === '한국어'; }));
   await test('메뉴 접기: 누르면 한 줄 막대·⌄만, 다시 누르면 펼침, 무대가 캔버스 안', async () => {
     await away(); await r.click('#bFold'); await r.waitForTimeout(300); await shot(r, 'folded_1280.png');
-    const f = await r.evaluate(() => { const st = document.querySelector('#stage').getBoundingClientRect(), cv = document.querySelector('#canvas').getBoundingClientRect(); return document.querySelector('#ribbon').hidden && document.querySelector('#bar').offsetWidth > 0 && document.querySelector('#bFold').getAttribute('aria-expanded') === 'false' && document.querySelector('#bFold .fl').textContent === '' && document.querySelector('#bFold').getAttribute('aria-label') === '메뉴 펼치기' && st.bottom <= cv.bottom + 1 && st.top >= cv.top - 1; });
+    const f = await r.evaluate(() => { const st = document.querySelector('#stage').getBoundingClientRect(), cv = document.querySelector('#canvas').getBoundingClientRect(); return document.querySelector('#ribbon').hidden && document.querySelector('#bar').offsetWidth > 0 && document.querySelector('#bFold').getAttribute('aria-expanded') === 'false' && document.querySelector('#bFold').textContent.trim() === '' &&document.querySelector('#bFold').getAttribute('aria-label') === '메뉴 펼치기' && st.bottom <= cv.bottom + 1 && st.top >= cv.top - 1; });
     const ids = await ids1(); await r.click('#bMore'); await r.waitForTimeout(150); await shot(r, 'folded_more_1280.png'); const more = await r.evaluate(() => ['bFind', 'bDup', 'mArr', 'bSDup', 'bSteps', 'bAlignL'].every((id) => document.getElementById(id).closest('#moreMenu'))); await away();
     await r.click('#bFold'); await r.waitForTimeout(300); const back = await r.evaluate(() => !document.querySelector('#ribbon').hidden && document.querySelector('#bAlignL').closest('#alignMenu') && document.querySelector('#bSteps').closest('#ribbon'));
     return f && ids && more && back;
@@ -577,7 +577,7 @@ p{position:absolute;left:60px;margin:0;font-size:30px;font-weight:400}#p1{top:40
   const grayPoint = (pg) => pg.evaluate(() => { const w = document.querySelector('#stageWrap').getBoundingClientRect(), s = document.querySelector('#stage').getBoundingClientRect(); const c = document.querySelector('#canvas').getBoundingClientRect(); return s.right + 20 < w.right ? { x: (s.right + w.right) / 2, y: s.top + 50 } : { x: c.left + 5, y: c.top + 5 }; });
   await test('T5 회색 영역 클릭 → 선택 해제, 노트 칸·손잡이는 유지, 글자 고치기 끝', async () => {
     const pickP1 = () => g.evaluate(() => window.HE.setSel([window.HE.S.doc.getElementById('p1')]));
-    await pickP1(); await g.waitForTimeout(80); await g.click('#notesIn'); await g.waitForTimeout(80); const keepNotes = await selN(g);
+    await pickP1(); await g.waitForTimeout(80); if (!(await g.isVisible('#notesIn'))) await g.click('#bNotes'); await pickP1(); await g.waitForTimeout(80); await g.click('#notesIn'); await g.waitForTimeout(80); const keepNotes = await selN(g);
     await pickP1(); await g.waitForTimeout(150); const hd = await g.evaluate(() => { const h = document.querySelector('#overlay .hd[data-h="se"]').getBoundingClientRect(); return { x: h.left + h.width / 2, y: h.top + h.height / 2 }; }); await g.mouse.click(hd.x, hd.y); await g.waitForTimeout(80); const keepHd = await selN(g);
     const gp = await grayPoint(g); await g.mouse.click(gp.x, gp.y); await g.waitForTimeout(120); const cleared = await selN(g);
     await g.screenshot({ path: join(EVD, '구현_빈곳해제_1280.png') });
@@ -633,9 +633,9 @@ p{position:absolute;left:60px;margin:0;font-size:30px;font-weight:400}#p1{top:40
   await test('T9 150%에서 저장해도 문서에 배율이 섞이지 않음', async () => { const f = await savedOf(g); const h = readFileSync(f, 'utf8'); return !/zoom/i.test(h); });
   await g.close(); await c3.close();
   // T8b·T8c 상태 줄 배치와 영어 화면
-  const barCheck = (pg) => pg.evaluate(() => { const z = document.querySelector('#zoomBox').getBoundingClientRect(), kids = [...document.querySelectorAll('#zoomBox > *')].map((e) => e.getBoundingClientRect()); const inView = kids.every((r) => r.left >= 0 && r.right <= innerWidth && r.width > 0); const btnH = [...document.querySelectorAll('#zoomBox button')].every((b) => b.getBoundingClientRect().height >= 28); const ov = (sel) => { const e = document.querySelector(sel); if (!e || !e.offsetWidth) return false; const r = e.getBoundingClientRect(); return r.left < z.right - 1 && z.left < r.right - 1; }; return { inView, btnH, overR: ov('#status .r'), overWhere: ov('#where'), rShown: document.querySelector('#status .r').offsetWidth > 0, sw: document.documentElement.scrollWidth <= innerWidth }; });
-  for (const w of [1280, 1366, 1024]) await test(`T8b 상태 줄 ${w}: 조절기 보임·안내와 안 겹침·버튼 28px`, async () => { const c = await b.newContext({ viewport: { width: w, height: 768 }, acceptDownloads: true, locale: 'ko-KR' }); const pg = await open3(c); const r = await barCheck(pg); await pg.screenshot({ path: join(EVD, `구현_상태줄_${w}.png`) }); await c.close(); console.log(`  T8b ${w}`, JSON.stringify(r)); return r.inView && r.btnH && !r.overR && !r.overWhere && r.sw && (w <= 1200 ? !r.rShown : true); });
-  await test('T8c 영어 화면 조절기 문구', async () => { const c = await b.newContext({ viewport: { width: 1280, height: 768 }, acceptDownloads: true, locale: 'en-US' }); const pg = await open3(c, EDITOR + '?lang=en'); const r = await pg.evaluate(() => ({ out: document.querySelector('#zoomOut').getAttribute('aria-label'), inn: document.querySelector('#zoomIn').getAttribute('aria-label'), fit: document.querySelector('#zoomFit').textContent, tip: document.querySelector('#zoomFit').title, grp: document.querySelector('#zoomBox').getAttribute('aria-label') })); await pg.screenshot({ path: join(EVD, '구현_상태줄_en_1280.png') }); const bc = await barCheck(pg); await c.close(); console.log('  T8c', JSON.stringify({ r, bc })); return r.out === 'Zoom out' && r.inn === 'Zoom in' && r.fit === 'Fit' && r.tip === 'Fit to screen' && r.grp === 'Zoom controls' && bc.inView && !bc.overR; });
+  const barCheck = (pg) => pg.evaluate(() => { const z = document.querySelector('#zoomBox').getBoundingClientRect(), kids = [...document.querySelectorAll('#zoomBox > *')].map((e) => e.getBoundingClientRect()); const inView = kids.every((r) => r.left >= 0 && r.right <= innerWidth && r.width > 0); const btnH = [...document.querySelectorAll('#zoomBox button')].every((b) => b.getBoundingClientRect().height >= 28); const pos = document.querySelector('#pos').getBoundingClientRect(); return { inView, btnH, overPos: pos.right > z.left + 1, bar: document.querySelector('#status').innerText.replace(/\s+/g, ' ').trim(), sw: document.documentElement.scrollWidth <= innerWidth }; });
+  for (const w of [1280, 1366, 1024]) await test(`T8b 상태 줄 ${w}: 쪽 번호와 확대 조절기만·안 겹침·버튼 28px`, async () => { const c = await b.newContext({ viewport: { width: w, height: 768 }, acceptDownloads: true, locale: 'ko-KR' }); const pg = await open3(c); const r = await barCheck(pg); await pg.screenshot({ path: join(EVD, `구현_상태줄_${w}.png`) }); await c.close(); console.log(`  T8b ${w}`, JSON.stringify(r)); return r.inView && r.btnH && !r.overPos && r.sw && /^\d+ \/ \d+ − \d+% \+$/.test(r.bar); });
+  await test('T8c 영어 화면 조절기 문구', async () => { const c = await b.newContext({ viewport: { width: 1280, height: 768 }, acceptDownloads: true, locale: 'en-US' }); const pg = await open3(c, EDITOR + '?lang=en'); const r = await pg.evaluate(() => ({ out: document.querySelector('#zoomOut').getAttribute('aria-label'), inn: document.querySelector('#zoomIn').getAttribute('aria-label'), fit: document.querySelector('#zoomFit').getAttribute('aria-label'), text: document.querySelector('#zoomFit').textContent.trim(), tip: document.querySelector('#zoomFit').title, grp: document.querySelector('#zoomBox').getAttribute('aria-label') })); await pg.screenshot({ path: join(EVD, '구현_상태줄_en_1280.png') }); const bc = await barCheck(pg); await c.close(); console.log('  T8c', JSON.stringify({ r, bc })); return r.out === 'Zoom out' && r.inn === 'Zoom in' && r.fit === 'Fit to screen' && r.text === '' && r.tip === 'Fit to screen' && r.grp === 'Zoom controls' && bc.inView && !bc.overPos; });
 }
 
 // 쪽 나누기 문서(Paged.js 스냅숏)의 쪽 안 다단: 문단 끝줄이 보이지 않는 옆 단으로 밀려도 선택 상자는 그 쪽 안 보이는 조각만 감싼다(2026-11-24 윈도우 50% 실례)
@@ -652,6 +652,151 @@ await test('다단으로 조각난 문단: 선택 상자가 쪽 안 보이는 �
   await c.close(); console.log('  조각', pt.n, JSON.stringify(r));
   return pt.n > 1 && r.sel === 'ov' && Math.abs(r.dw) <= 2 && Math.abs(r.dl) <= 2 && r.inPage;
 });
+
+// 2026-12-13 오픈디터 검수·개선: 발표자 노트 기본 숨김, 장이 늘어선 덱(확대·이동·코멘트·장 작업), 태그와 상관없는 장 인식
+await test('발표자 노트: 처음에는 화면에 없고 「노트」 버튼으로 켜고 끄며, 켠 상태는 다음에도 유지', async () => {
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' }); const pg = await c.newPage();
+  const openDeck = async () => { await pg.goto(EDITOR); await pg.setInputFiles('#openFile', deckPath); await pg.waitForFunction(() => window.HE.S.doc && window.HE.slides().length > 0); await pg.waitForTimeout(400); };
+  // 예전 「펼침」 기억이 남아 있어도 숨긴 상태에서 시작한다
+  await pg.goto(EDITOR); await pg.evaluate(() => localStorage.setItem('he-notes', '0'));
+  await openDeck(); const first = await pg.isVisible('#notesBar');
+  await pg.click('#bNotes'); const after = await pg.isVisible('#notesIn') && await pg.getAttribute('#bNotes', 'aria-pressed') === 'true';
+  await pg.evaluate(() => window.HE.draftClear()); await openDeck(); const again = await pg.isVisible('#notesIn');
+  await pg.click('#bNotes'); const off = await pg.isVisible('#notesBar');
+  await c.close(); return !first && after && again && !off;
+});
+await test('미니멀 화면: 연 직후 아래 줄은 쪽 번호와 확대 조절기만, 왼쪽 목록 머리에 글자 없음', async () => {
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' }); const pg = await c.newPage();
+  await pg.goto(EDITOR); await pg.setInputFiles('#openFile', deckPath); await pg.waitForFunction(() => window.HE.S.doc && window.HE.slides().length > 0); await pg.waitForTimeout(400);
+  const r = await pg.evaluate(() => ({ bar: document.querySelector('#status').innerText.replace(/\s+/g, ' ').trim(), side: document.querySelector('#sideHead').textContent.trim(), saveTip: document.querySelector('#bSave').title, top: document.querySelector('#title').innerText }));
+  await pg.click('#bSideFold'); await pg.waitForTimeout(100); r.rail = (await pg.textContent('#rail')).trim();
+  await c.close(); console.log('  미니멀', JSON.stringify(r));
+  return r.bar === '1 / 3 − 100% +' && r.side === '' && r.rail === '' && r.saveTip.includes('Ctrl+S') && !/\d \/ \d/.test(r.top);
+});
+await test('공개 샘플: 이름은 「AI강의_슬라이드」에 날짜만, 다시 열어도 날짜가 겹치지 않음', async () => {
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' }); const pg = await c.newPage();
+  await pg.goto(EDITOR); await pg.click('#bExample'); await pg.waitForFunction(() => window.HE.S.doc && window.HE.slides().length > 0); await pg.waitForTimeout(400);
+  const first = await pg.inputValue('#fname');
+  const again = await pg.evaluate(async (name) => { await window.HE.openText('<!doctype html><html><body><div class="slide">a</div></body></html>', name + ' (1).html', new Map()); return window.HE.fileName(); }, first);
+  await c.close(); console.log('  샘플 이름', first, again);
+  return /^AI강의_슬라이드_\d{8}$/.test(first) && again === first + '.html';
+});
+{
+  const page = (body, css) => `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#ddd}${css}</style></head><body>${body}</body></html>`;
+  const many = (tag, attr) => Array.from({ length: 6 }, (_, i) => `<${tag} ${attr}><h1>${i + 1}번째 장</h1></${tag}>`).join('');
+  const BOX = 'width:960px;height:540px;margin:20px auto;background:#fff;overflow:hidden';
+  // 블랭크 차트 꼴: 장을 감싼 칸 + 창 크기를 따라가는 장 + 키 처리 코드 없음
+  const STACK = page(`<div class="wrap">${Array.from({ length: 8 }, (_, i) => `<div class="slot"><section class="slide"><h1>${i + 1}번째 장</h1></section><div class="memo">메모 ${i + 1}</div></div>`).join('')}</div>`, '.wrap{display:flex;flex-direction:column;align-items:center;gap:22px}.slide{width:min(80vw,calc((100vh - 64px)*16/9));aspect-ratio:16/9;background:#fff}');
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, locale: 'ko-KR' });
+  const openHtml = async (html, name) => { const f = join(work, name + '.html'); writeFileSync(f, html); const pg = await c.newPage(); pg.on('pageerror', (e) => { results.pageErrors = (results.pageErrors || 0) + 1; console.log('페이지 오류', e.message.slice(0, 160)); }); await pg.goto(EDITOR); await pg.setInputFiles('#openFile', f); await pg.waitForFunction(() => window.HE.S.doc && window.HE.slides().length > 0); await pg.waitForTimeout(900); return pg; };
+  const pg = await openHtml(STACK, 'stack');
+  const size = () => pg.evaluate(() => { const f = document.querySelector('#stage'), r = f.getBoundingClientRect(), k = +(f.style.zoom || 1); return { w: r.width, h: r.height, slide: window.HE.slides()[0].getBoundingClientRect().width * k }; });
+  const onScreen = () => pg.evaluate(() => { const l = window.HE.slides(), h = window.HE.S.win.innerHeight; let best = 0, a = -1; l.forEach((e, i) => { const r = e.getBoundingClientRect(), v = Math.min(r.bottom, h) - Math.max(r.top, 0); if (v > a + 1) { a = v; best = i; } }); return [window.HE.S.cur + 1, best + 1]; });
+  const look = async (i) => { await pg.evaluate((i) => window.HE.slides()[i].scrollIntoView({ block: 'center' }), i); await pg.waitForTimeout(400); };
+  await test('늘어선 덱: 80%로 줄여도 작업 영역은 그대로이고 장만 작아짐', async () => { const a = await size(); await pg.click('#zoomOut'); await pg.click('#zoomOut'); await pg.waitForTimeout(300); const z = await size(); await pg.click('#zoomFit'); await pg.waitForTimeout(300); const back = await size(); console.log('  늘어선', JSON.stringify({ a, z, back })); return Math.abs(z.w - a.w) <= 1 && Math.abs(z.h - a.h) <= 1 && Math.abs(z.slide - a.slide * 0.8) <= 2 && Math.abs(back.slide - a.slide) <= 2; });
+  await test('늘어선 덱: 목록에서 누른 장으로 이동', async () => { await pg.frameLocator('#thumbs').locator('.he-card').nth(3).click(); await pg.waitForTimeout(600); const r = await onScreen(); return r[0] === 4 && r[1] === 4; });
+  await test('늘어선 덱: 굴려 본 장이 지금 장이 되고 코멘트가 그 장에 달림', async () => { await look(5); const r = await onScreen(); await pg.click('#bComment'); const st = await pg.locator('#stage').boundingBox(); await pg.mouse.click(st.x + st.width / 2, st.y + st.height / 2); await pg.waitForTimeout(200); await pg.fill('#popText', '여섯째 장'); await pg.click('#popOk'); await pg.click('#bComment'); const cm = await pg.evaluate(() => window.HE.S.comments[0]); const pins = await pg.locator('#overlay .pin').count(); return r[0] === 6 && cm.slide === 6 && cm.y >= 0 && cm.y <= 100 && pins === 1; });
+  await test('늘어선 덱: 장 삭제는 누른 장이 대상', async () => { await look(2); await pg.evaluate(() => window.HE.goTo(0)); await pg.waitForTimeout(300); await look(2); await pg.evaluate(() => window.HE.slides()[2].querySelector('h1').scrollIntoView({ block: 'center' })); await pg.waitForTimeout(300); const r = await pg.evaluate(() => { const e = window.HE.slides()[2].querySelector('h1').getBoundingClientRect(), f = document.querySelector('#stage').getBoundingClientRect(); return { x: f.left + e.left + 20, y: f.top + e.top + e.height / 2 }; }); await pg.mouse.click(r.x, r.y); await pg.waitForTimeout(200); await pg.click('#bMore').catch(() => {}); await pg.click('#bSDel'); const t = await pg.textContent('#delBody'); await pg.evaluate(() => document.querySelector('#dlgDel').close('no')); await pg.keyboard.press('Escape'); return /3번/.test(t); });
+  await test('늘어선 덱: 글상자가 보고 있는 장 안에 놓이고 저장본에 배율·편집 표시 없음', async () => { await look(4); await pg.evaluate(() => window.HE.addTextBox('새 글')); await pg.waitForTimeout(300); const inside = await pg.evaluate(() => { const s = window.HE.slides()[4], t = window.HE.S.sel[0], a = s.getBoundingClientRect(), r = t.getBoundingClientRect(); return s.contains(t) && r.top >= a.top && r.bottom <= a.bottom && r.left >= a.left; }); await pg.click('#zoomOut'); const [d] = await Promise.all([pg.waitForEvent('download'), pg.click('#bSave')]); const f = join(work, 'stack-out.html'); await d.saveAs(f); const h = readFileSync(f, 'utf8'); return inside && h.includes('새 글') && !/zoom|he-cur|data-he/.test(h.replace(/he-comments|data-he-unit/g, '')); });
+  await pg.close();
+  for (const [name, html] of [['div.page', page(many('div', 'class="page"'), `.page{${BOX}}`)], ['이름 없는 div', page(`<div class="w">${many('div', '')}</div>`, `.w>div{${BOX}}`)], ['article', page(many('article', ''), `article{${BOX}}`)]]) {
+    await test(`장 인식(${name} 늘어선 덱): 슬라이드로 열리고 4번째 장 이동·발표 창 넘김`, async () => {
+      const q = await openHtml(html, 'shape-' + name.replace(/\W+/g, '_')); const r = await q.evaluate(() => ({ v: window.HE.viewKind(), n: window.HE.slides().length }));
+      await q.evaluate(() => window.HE.goTo(3)); await q.waitForTimeout(300); const cur = await q.evaluate(() => window.HE.S.cur);
+      // 청중 창은 1장에서 시작한다(기존 동작). 두 번 넘기면 두 창 모두 3번째 장
+      const [w] = await Promise.all([c.waitForEvent('page'), q.click('#bView')]); await w.waitForTimeout(700); await q.bringToFront(); await q.click('#pvNext'); await q.waitForTimeout(400); await q.click('#pvNext'); await q.waitForTimeout(700); const pv = (await q.textContent('#pvPage')).trim();
+      const seen = await w.evaluate(() => [...document.querySelectorAll('h1')].findIndex((h) => h.parentElement.getBoundingClientRect().bottom > innerHeight / 2) + 1);
+      await w.close(); await q.close(); console.log('  ', name, JSON.stringify({ r, cur, pv, seen })); return r.v === 'deck' && r.n === 6 && cur === 3 && pv === '3 / 6' && seen === 3;
+    });
+  }
+  await test('장 인식(이름 없는 div 한 장씩 덱): 6장으로 열리고 이동', async () => {
+    const q = await openHtml(page(`<div class="deck">${many('div', '')}</div><script>var s=[].slice.call(document.querySelectorAll('.deck>div')),i=0;function g(n){i=Math.max(0,Math.min(s.length-1,n));s.forEach(function(e,j){e.classList.toggle('on',j===i)})}g(0);addEventListener('keydown',function(e){if(e.key==='ArrowRight')g(i+1);if(e.key==='ArrowLeft')g(i-1)})</script>`, `.deck>div{${BOX};display:none}.deck>div.on{display:block}`), 'onebyone');
+    const n = await q.evaluate(() => [window.HE.viewKind(), window.HE.slides().length]); await q.evaluate(() => window.HE.goTo(3)); await q.waitForTimeout(400); const shown = await q.evaluate(() => window.HE.slides().findIndex((e) => e.offsetHeight > 0)); await q.close(); return n[0] === 'deck' && n[1] === 6 && shown === 3;
+  });
+  await test('장 인식: 길이가 제각각인 보고서 구역은 덱으로 보지 않음', async () => {
+    const q = await openHtml(page('<section><h1>가</h1><p>' + '긴 글 '.repeat(400) + '</p></section><section><h2>나</h2><p>짧음</p></section><section><h2>다</h2><p>' + '긴 글 '.repeat(200) + '</p></section>', 'section{max-width:720px;margin:0 auto;padding:20px}'), 'report');
+    const v = await q.evaluate(() => window.HE.viewKind()); await q.close(); return v === 'page';
+  });
+  await c.close();
+}
+
+// 2026-12-13 코멘트 3건: 입력 창을 연 채 저장, 장 삭제·순서·복제 뒤 번호, $ 기호
+{
+  const DECK4 = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}.slide{display:none;width:960px;height:540px;position:relative}.slide.on{display:block}</style></head><body>${[1, 2, 3, 4].map((i) => `<section class="slide"><h1>${i}번째 장</h1></section>`).join('')}<script>var s=[].slice.call(document.querySelectorAll('.slide')),i=0;function g(n){i=Math.max(0,Math.min(s.length-1,n));s.forEach(function(e,j){e.classList.toggle('on',j===i)})}g(0);addEventListener('keydown',function(e){if(e.key==='ArrowRight')g(i+1);if(e.key==='ArrowLeft')g(i-1)})</script></body></html>`;
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, locale: 'ko-KR' });
+  const openHtml = async (html, name) => { const f = join(work, name + '.html'); writeFileSync(f, html); const pg = await c.newPage(); pg.on('pageerror', (e) => { results.pageErrors = (results.pageErrors || 0) + 1; console.log('페이지 오류', e.message.slice(0, 160)); }); await pg.goto(EDITOR); await pg.setInputFiles('#openFile', f); await pg.waitForFunction(() => window.HE.S.doc && window.HE.slides().length > 0); await pg.waitForTimeout(700); return pg; };
+  const download = async (pg, act) => { const [d] = await Promise.all([pg.waitForEvent('download'), act()]); const f = join(work, 'cm' + Date.now() + '.html'); await d.saveAs(f); return readFileSync(f, 'utf8'); };
+  const openPopAt = async (pg) => { await pg.click('#bComment'); const st = await pg.locator('#stage').boundingBox(); await pg.mouse.click(st.x + 300, st.y + 200); await pg.waitForTimeout(150); };
+  await test('코멘트: 입력 창을 연 채 「저장」·Ctrl+S 해도 글이 파일에 들어감', async () => {
+    const pg = await openHtml(DECK4, 'cm-open'); await openPopAt(pg); await pg.locator('#popText').pressSequentially('창을 연 채'); const dirty = await pg.evaluate(() => document.querySelector('#title').classList.contains('dirty'));
+    const a = await download(pg, () => pg.click('#bSave')); await pg.locator('#popText').press('End'); await pg.locator('#popText').pressSequentially(' 더'); const s = await download(pg, () => pg.locator('#popText').press('Control+s')); await pg.close();
+    return dirty && a.includes('"text": "창을 연 채"') && s.includes('"text": "창을 연 채 더"');
+  });
+  await test('코멘트: 장 삭제·순서 변경·복제와 실행 취소·다시 실행 뒤에도 같은 장을 가리킴', async () => {
+    const pg = await openHtml(DECK4, 'cm-follow');
+    for (const [i, text] of [[0, '첫째'], [2, '셋째']]) { await pg.evaluate((i) => window.HE.goTo(i), i); await pg.waitForTimeout(200); await openPopAt(pg); await pg.fill('#popText', text); await pg.click('#popOk'); await pg.click('#bComment'); }
+    // 「코멘트 글:가리키는 장의 제목 번호」
+    const at = () => pg.evaluate(() => window.HE.S.comments.map((m) => m.text + ':' + window.HE.slides()[m.slide - 1].querySelector('h1').textContent[0]).join(' '));
+    const act = async (fn) => { await pg.evaluate(fn); await pg.waitForTimeout(700); return at(); };
+    const r = [await at()];
+    await pg.evaluate(() => window.HE.goTo(0)); await pg.waitForTimeout(200);
+    r.push(await act(() => window.HE.delSlide())); r.push(await act(() => window.HE.undo())); r.push(await act(() => window.HE.redo())); r.push(await act(() => window.HE.undo()));
+    r.push(await act(() => window.HE.reorderSlides(2, 0))); r.push(await act(() => window.HE.undo()));
+    await pg.evaluate(() => window.HE.goTo(0)); await pg.waitForTimeout(200);
+    r.push(await act(() => window.HE.dupSlide()));
+    const h = await download(pg, () => pg.click('#bSave')); const nums = JSON.parse(/id="he-comments">([\s\S]*?)<\/script>/.exec(h)[1]).comments.map((m) => m.slide).join(); await pg.close();
+    console.log('  코멘트 따라가기', JSON.stringify(r), nums);
+    const both = '첫째:1 셋째:3';
+    return r.join('|') === [both, '셋째:3', both, '셋째:3', both, both, both, both].join('|') && nums === '1,4';
+  });
+  await test('코멘트: 복제 뒤 장 목록이 바뀌는 덱(고정된 켜짐 표시)에서도 실행 취소 뒤 코멘트가 남음', async () => {
+    const pg = await openHtml(DECK4.replace('<section class="slide">', '<section class="slide on">').replace('}g(0);', '}'), 'cm-static');
+    await pg.evaluate(() => window.HE.goTo(1)); await pg.waitForTimeout(200); await openPopAt(pg); await pg.fill('#popText', '둘째'); await pg.click('#popOk'); await pg.click('#bComment');
+    await pg.evaluate(() => window.HE.goTo(0)); await pg.waitForTimeout(200); await pg.evaluate(() => window.HE.dupSlide()); await pg.waitForTimeout(900); await pg.evaluate(() => window.HE.undo()); await pg.waitForTimeout(900);
+    const r = await pg.evaluate(() => [window.HE.S.comments.map((m) => m.text + ':' + m.slide).join(), window.HE.slides().length]); await pg.close(); return r[0] === '둘째:2' && r[1] === 4;
+  });
+  await test('코멘트: 늘어선 덱에서 장을 지워도 다른 장 코멘트가 따라감', async () => {
+    const pg = await openHtml(`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}.slide{width:960px;height:540px;margin:20px auto}</style></head><body>${[1, 2, 3, 4].map((i) => `<div class="slot"><section class="slide"><h1>${i}번째 장</h1></section></div>`).join('')}</body></html>`, 'cm-flow');
+    await pg.evaluate(() => window.HE.goTo(2)); await pg.waitForTimeout(200); await openPopAt(pg); await pg.fill('#popText', '셋째'); await pg.click('#popOk'); await pg.click('#bComment');
+    await pg.evaluate(() => window.HE.goTo(0)); await pg.waitForTimeout(200); await pg.evaluate(() => window.HE.delSlide()); await pg.waitForTimeout(700);
+    const r = await pg.evaluate(() => { const m = window.HE.S.comments[0]; return [m.slide, window.HE.slides()[m.slide - 1].querySelector('h1').textContent]; }); await pg.close(); return r[0] === 2 && r[1] === '3번째 장';
+  });
+  await test('코멘트: $ 기호가 든 글이 저장 뒤에도 그대로이고 문서가 깨지지 않음', async () => {
+    const TXT = "가격 $$5 와 $& 그리고 $' 또 $` 끝 $1";
+    const pg = await openHtml(DECK4, 'cm-dollar'); await openPopAt(pg); await pg.fill('#popText', TXT); await pg.click('#popOk'); await pg.click('#bComment');
+    const h = await download(pg, () => pg.click('#bSave')); await pg.close();
+    const q = await openHtml(h, 'cm-dollar-re'); const r = await q.evaluate(() => [window.HE.S.comments.map((m) => m.text), window.HE.slides().length]); await q.close();
+    return r[0].length === 1 && r[0][0] === TXT && r[1] === 4;
+  });
+  // 2026-12-13 보완 2: 첫 장 복제가 장 목록을 깨던 문제(복제본에 파일에 고정된 켜짐 표시가 남아 두 장이 보이고 「구역」으로 판정)
+  // 장마다 [장 수, 보기 종류, 스크롤 덱 여부, 보이는 장 수]를 남긴다. 첫 장·중간 장을 각각 새로 연 덱에서 복제한다.
+  const dupAt = async (open, at) => {
+    const pg = await open(); await pg.evaluate((i) => window.HE.goTo(i), at); await pg.waitForTimeout(250);
+    const n0 = await pg.evaluate(() => window.HE.slides().length); await pg.evaluate(() => window.HE.dupSlide()); await pg.waitForTimeout(800);
+    const r = await pg.evaluate(() => { const H = window.HE, l = H.slides(), w = H.S.win; return { n: l.length, view: H.viewKind(), flow: H.scrolls(), shown: l.filter((e) => { const s = w.getComputedStyle(e); return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0.05; }).length, cls: [...H.S.orig.querySelectorAll('h1')].map((h) => [...h.parentElement.classList].join('.')) }; }); // 클래스는 저장될 원문 기준(덱 코드가 옮기는 켜짐 표시와 무관)
+    await pg.close(); return { n0, ...r };
+  };
+  const dupOk = (r, flow) => r.n === r.n0 + 1 && r.view === 'deck' && r.flow === flow && (flow ? r.shown === r.n : r.shown === 1);
+  const NAV = (q, k) => `<script>var s=[].slice.call(document.querySelectorAll('${q}')),i=0;function g(n){i=Math.max(0,Math.min(s.length-1,n));s.forEach(function(e,j){e.classList.toggle('${k}',j===i)})}addEventListener('keydown',function(e){if(e.key==='ArrowRight')g(i+1);if(e.key==='ArrowLeft')g(i-1)})</script>`;
+  const FIXED = (extra = '') => `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}.slide{display:none;width:960px;height:540px;position:relative}.slide.on{display:block}.cover{background:#123;color:#fff}${extra}</style></head><body>${[1, 2, 3, 4].map((i) => `<section class="slide${i === 1 ? ' on cover' : ''}"><h1>${i}번째 장</h1></section>`).join('')}${NAV('.slide', 'on')}</body></html>`;
+  const dupCases = {
+    '공개 샘플 덱': [() => (async () => { const pg = await c.newPage(); await pg.goto(EDITOR); await pg.evaluate(() => window.HE.openText(window.HE_EXAMPLE, 'ex.html', new Map())); await pg.waitForFunction(() => window.HE.S.doc && window.HE.slides().length > 0); await pg.waitForTimeout(700); return pg; })(), false],
+    '고정 on 덱': [() => openHtml(FIXED(), 'dup-fixed'), false],
+    '고정 on 덱(투명도+전환)': [() => openHtml(FIXED().replace('.slide{display:none;', '.slide{opacity:0;transition:opacity .6s;position:absolute!important;top:0;left:0;').replace('.slide.on{display:block}', '.slide.on{opacity:1}'), 'dup-fade'), false],
+    '감싼 틀 한 장씩(.deck > div)': [() => openHtml(`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;overflow:hidden}.deck>div{display:none;width:1000px;height:560px}.deck>div.show{display:block}.intro{color:red}</style></head><body><div class="deck">${[1, 2, 3].map((i) => `<div${i === 1 ? ' class="show intro"' : ''}><h1>${i}번째 장</h1></div>`).join('')}</div>${NAV('.deck > div', 'show')}</body></html>`, 'dup-wrap'), false],
+    '늘어선 덱(div.page)': [() => openHtml(`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}div.page{width:960px;height:540px;margin:20px auto;background:#eee}</style></head><body>${[1, 2, 3].map((i) => `<div class="page${i === 1 ? ' first' : ''}"><h1>${i}번째 장</h1></div>`).join('')}</body></html>`, 'dup-flowpage'), true],
+  };
+  const dupLog = {};
+  for (const [name, [open, flow]] of Object.entries(dupCases)) for (const at of [0, 1]) {
+    const k = `복제: ${name} ${at ? '중간' : '첫'} 장 복제 뒤 장이 하나 늘고 덱 그대로`; const r = await dupAt(open, at); dupLog[k] = r;
+    results[k] = dupOk(r, flow); if (!results[k]) console.log('  ', k, JSON.stringify(r));
+  }
+  // 표지 전용 클래스(cover·intro·first)는 복제본에 남고, 켜짐 표시(on·show)만 빠진다
+  const c0 = dupLog['복제: 고정 on 덱 첫 장 복제 뒤 장이 하나 늘고 덱 그대로'].cls, w0 = dupLog['복제: 감싼 틀 한 장씩(.deck > div) 첫 장 복제 뒤 장이 하나 늘고 덱 그대로'].cls, p0 = dupLog['복제: 늘어선 덱(div.page) 첫 장 복제 뒤 장이 하나 늘고 덱 그대로'].cls;
+  console.log('  복제 클래스', JSON.stringify([c0, w0, p0]));
+  results['복제: 표지 전용 클래스는 복제본에 남고 켜짐 표시만 빠짐'] = c0[0] === 'slide.on.cover' && c0[1] === 'slide.cover' && w0[0] === 'show.intro' && w0[1] === 'intro' && p0[0] === 'page.first' && p0[1] === 'page.first';
+  await c.close();
+}
 
 // 사용성 9건(계획 _docs/20261110_01) — 구역 이동·찾기 막대·로고·#app·글자 크기·문서 배율·끌기 덮개, 화면 검수 캡처
 { const { usabilityTests } = await import('./test-usability.mjs'); await usabilityTests({ b, EDITOR, work, test, here: HERE, deckPath, results }); }

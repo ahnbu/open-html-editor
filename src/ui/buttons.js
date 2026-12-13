@@ -22,7 +22,7 @@ function fitName(){const f=$('#fname'),cs=getComputedStyle(f);measure.font=cs.fo
 $('#fname').addEventListener('input',fitName);addEventListener('resize',fitName);
 // 고른 것·글자 고치기에 따라 막대 버튼이 보였다 숨었다 한다 → 그때마다 이름 칸 폭을 다시 맞춘다(저장 시각이 붙어 이름이 길어진 뒤 ⋯·공유 버튼이 겹치던 문제, 2026-11-25)
 {let fitQ=0;new MutationObserver(()=>{if(fitQ)return;fitQ=requestAnimationFrame(()=>{fitQ=0;fitName()})}).observe($('#bar'),{subtree:true,attributes:true,attributeFilter:['class','hidden','style','disabled']})}$('#fname').addEventListener('keydown',(e)=>{e.stopPropagation();if(e.key==='Enter'||e.key==='Escape'){if(e.key==='Escape')e.target.value=H.fileName().replace(/\.html?$/i,'');e.target.blur()}});
-$('#fname').addEventListener('change',(e)=>{e.target.value=H.rename(e.target.value).replace(/\.html?$/i,'');fitName();msg(tt('msg.fileName',{name:H.fileName()}))});
+$('#fname').addEventListener('change',(e)=>{e.target.value=H.rename(e.target.value).replace(/\.html?$/i,'');fitName()});
 // 왼쪽 목록 접기: 고른 상태는 이 브라우저에 기억한다(메뉴 접기·펼치기는 ribbon.js, 기억값 he-menu)
 const pref=(k,v)=>{try{if(v===undefined)return localStorage.getItem('he-'+k);localStorage.setItem('he-'+k,v)}catch(e){return null}};
 function fold(cls,on,k){document.body.classList.toggle(cls,on);pref(k,on?'1':'0');setTimeout(()=>{sync();markThumb()},30)}
@@ -31,14 +31,14 @@ if(pref('side')==='1')document.body.classList.add('side-off');
 // 글자색 팔레트: 덱의 대표색 + 기본색
 const BASE=['#111827','#FFFFFF','#5A5570','#1C60EF','#0A2548','#FF6B47','#E11D48','#059669','#F59E0B','#8B5CF6'];
 function swatches(box,list){box.innerHTML='';list.forEach((c)=>{const b=document.createElement('button');b.type='button';b.style.background=c;b.title=c;b.onclick=(e)=>{e.stopPropagation();pickColor(c)};box.appendChild(b)})}
-function pickColor(c){$('#chip').style.background=c;$('#iColor').value=c.length===7?c.toLowerCase():c;H.setColor(c);document.querySelectorAll('.menu.open').forEach((x)=>x.classList.remove('open'));msg(tt('msg.color',{c}))}
+function pickColor(c){$('#chip').style.background=c;$('#iColor').value=c.length===7?c.toLowerCase():c;H.setColor(c);document.querySelectorAll('.menu.open').forEach((x)=>x.classList.remove('open'))}
 $('#bColor').addEventListener('click',()=>{const p=H.palette(10);swatches($('#pal'),p.length?p:BASE.slice(0,5));swatches($('#palBase'),BASE)});
 $('#colorMenu').addEventListener('click',(e)=>e.stopPropagation());
 on('#bColorMore',()=>{const i=$('#iColor');try{i.showPicker()}catch(e){i.click()}});
 // 코멘트와 AI
 on('#bComment',()=>setCommentMode(S.mode!=='comment'));
-on('#bAI',async()=>{closePop();const n=H.commentCount();if(!n){msg(tt('msg.needComment'));setCommentMode(true);return}
- if(S.serverAI){$('#bAI').disabled=true;msg(tt('msg.aiStart',{n}));const r=await H.aiApply();$('#bAI').disabled=false;if(r.error)msg(tt('msg.aiFail',{e:r.error}));else{setCommentMode(false);msg(tt('msg.aiDone',{summary:r.summary?': '+r.summary:'',backup:String(r.backup||'').split(/[\\/]/).pop()}))}comments();return}
+on('#bAI',async()=>{closePop();const n=H.commentCount();if(!n){setCommentMode(true);msg(tt('msg.needComment'));return}
+ if(S.serverAI){$('#bAI').disabled=true;msg(tt('msg.aiStart',{n}),true);const r=await H.aiApply();$('#bAI').disabled=false;if(r.error)msg(tt('msg.aiFail',{e:r.error}));else{setCommentMode(false);msg(tt('msg.aiDone',{summary:r.summary?': '+r.summary:'',backup:String(r.backup||'').split(/[\\/]/).pop()}))}comments();return}
  // ③b: 복사가 실제로 됐을 때만 「복사했습니다」. 복사 뒤 코멘트 모드는 끈다. 큰 파일은 HTML 없이 복사됐다고 상태 줄에 알린다.
  const text=H.aiPrompt();let ok=false;
  try{await navigator.clipboard.writeText(text);ok=true}catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy')}catch(e2){ok=false}ta.remove()}
@@ -51,7 +51,7 @@ on('#bSDup',()=>H.dupSlide());on('#bSDel',()=>{const total=H.slides().length;if(
 $('#dlgDel').addEventListener('close',()=>{if($('#dlgDel').returnValue==='go')H.delSlide()});on('#bSPrev',()=>H.moveSlide(-1));on('#bSNext',()=>H.moveSlide(1));
 on('#bSteps',()=>{H.toggleSteps();$('#bSteps').classList.toggle('on',S.stepsOpen);$('#bSteps').setAttribute('aria-pressed',String(!!S.stepsOpen))});
 // 글자 정렬: 누를 때마다 바뀌던 한 버튼 대신 ⋯ 메뉴의 세 항목(누른 대로 된다 — 흐름 점검 지적)
-for(const b of document.querySelectorAll('[data-align]'))b.addEventListener('click',()=>{const v=b.dataset.align;H.align(v);msg(tt('msg.align',{v:tt({left:'msg.alignLeft',center:'msg.alignCenter',right:'msg.alignRight'}[v])}))});
+for(const b of document.querySelectorAll('[data-align]'))b.addEventListener('click',()=>H.align(b.dataset.align));
 $('#iColor').addEventListener('input',(e)=>{$('#chip').style.background=e.target.value});$('#iColor').addEventListener('change',(e)=>H.setColor(e.target.value));
 $('#iSize').addEventListener('change',(e)=>{const v=+e.target.value;if(v>0)H.setSize(v)});
 $('#iImg').addEventListener('change',(e)=>{if(e.target.files[0])H.replaceImage(e.target.files[0]);e.target.value=''});

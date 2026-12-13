@@ -16,7 +16,7 @@ AI creates impressive HTML slides, reports, and landing pages in seconds. But tw
 
 ### [Try it Live: easy-html-editor.pages.dev](https://easy-html-editor.pages.dev/)
 
-![Openditor Demo](docs/demo.gif)
+![Openditor Demo](docs/demo-2.gif)
 
 ---
 

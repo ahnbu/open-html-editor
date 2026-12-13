@@ -4,7 +4,7 @@
 async function openText(text, name, files) {
   // 받는 분 블록은 편집 대상에서 뺀다(편집 화면에 버튼이 안 보인다). 공유 토글은 새 파일·다른 파일·받은 문서 모두 켠 채 시작한다(계획 _docs/20261105_04 3a-1).
   text = stripHandoff(text).text; S.shareEdit = true; S.handoffNext = false; S.lastShareText = '';
-  const rc = readComments(text); text = rc.text; S.comments = rc.list; S.commentChanged = false; S.saveName = ''; S.handle = null;
+  const rc = readComments(text); text = rc.text; S.comments = rc.list; S.parked = []; S.unitsPartial = false; S.commentChanged = false; S.saveName = ''; S.handle = null;
   S.name = name || 'deck.html'; S.doctype = doctypeOf(text); S.nextId = 1; S.undo = []; S.redo = [];
   S.files = files || new Map(); S.back = new Map(); S.missing = new Set(); S.cur = 0; S.dirty = 0; S.saveLost = false; S.handleStamp = 0;
   for (const [p, f] of S.files) {
@@ -154,8 +154,8 @@ function attachDoc() {
 // 단계 요소는 덱이 숨기고 클릭도 막아 둔다. 편집 중에는 펼치고 눌리게 한다. 저장본에는 영향이 없다.
 // 포인터 모양(사장 피드백 2026-11-05, 계획 _docs/20261105_04 1c): 바탕은 화살표, 고를 수 있는 개체 위는 손(누를 수 있음),
 // 고른 개체 위는 잡는 손, 누른 채 끄는 동안은 쥔 손(:active — 편집 문서에 표시 속성을 달지 않아 변경 기록·저장본에 섞이지 않는다), 글자 입력 중은 글자 커서.
-const ROOTS = 'html,body,main,#deck,deck-stage,.s-body,section,.slide';
-const stepCss = () => (S.stepsOpen ? '.he-cur [data-step],.he-cur [data-exit],.he-cur .fragment,.he-cur [data-step] *,.he-cur [data-exit] *{opacity:1!important;visibility:visible!important;pointer-events:auto!important}' : '')
+const ROOTS = 'html,body,main,#deck,deck-stage,.s-body,section,.slide,.he-cur';
+const stepCss = () => (S.stepsOpen ? (S.flow ? '[data-step],[data-exit],.fragment,[data-step] *,[data-exit] *' : '.he-cur [data-step],.he-cur [data-exit],.he-cur .fragment,.he-cur [data-step] *,.he-cur [data-exit] *') + '{opacity:1!important;visibility:visible!important;pointer-events:auto!important}' : '')
   + '*{user-select:none!important}body *{cursor:pointer!important}' + ROOTS + '{cursor:default!important}'
   + '[data-he-sel],[data-he-sel] *{cursor:grab!important}[data-he-sel]:active,[data-he-sel]:active *{cursor:grabbing!important}'
   + '[contenteditable=true],[contenteditable=true] *{outline:none;cursor:text!important;user-select:text!important}'
@@ -164,9 +164,9 @@ const stepCss = () => (S.stepsOpen ? '.he-cur [data-step],.he-cur [data-exit],.h
 // 문서(구역·쪽) 편집 중에만 붙는 표시(계획 _docs/20261110_01 2·8번). 편집기 스타일(#he-style)에만 있고 저장본에는 없다.
 //  - 끝 여백: 마지막 구역도 화면 맨 위로 올라오게 문서 끝에 창 높이만큼 여백을 둔다(짧은 끝 구역을 눌러도 이동이 보이게)
 //  - 배율: 문서는 틀(iframe)이 아니라 문서 안쪽(html)에 zoom을 준다 — 틀 안 스크롤막대가 배율을 타지 않고, 축소하면 문서가 더 많이 보인다
-const docCss = () => (S.view && S.view !== 'deck')
-  ? 'html{padding-bottom:calc(100vh - 48px)!important}' + ((S.zoom || 1) !== 1 ? 'html{zoom:' + S.zoom + '!important}' : '')
-  : '';
+//    늘어선 덱(S.flow)도 같다 — 작업 영역은 그대로이고 장만 커지고 작아진다. 끝 여백은 문서만.
+const zoomRule = () => ((S.zoom || 1) !== 1 ? 'html{zoom:' + S.zoom + '!important}' : '');
+const docCss = () => (S.view && S.view !== 'deck') ? 'html{padding-bottom:calc(100vh - 48px)!important}' + zoomRule() : S.flow ? zoomRule() : '';
 function refreshEditorCss() { const st = S.doc && S.doc.getElementById('he-style'); if (st) st.textContent = stepCss(); }
 api.refreshEditorCss = refreshEditorCss;
 // 고른 요소에 표시를 달아 잡는 손 모양 포인터를 보인다. 저장본에서는 clean이 지운다.
@@ -176,12 +176,13 @@ let scrollTimer = 0;
 // 스크롤에 맞춰 나타나는 효과(ScrollTrigger 등)가 돌 수 있게 스크롤하는 동안만 움직임을 풀었다가 멈추면 다시 멈춘다.
 // 구역 카드로 이동한 직후(S.docPin)는 그 이동이 만든 스크롤이므로 번호를 덮어쓰지 않는다 — 짧은 끝 구역 여러 개가 화면 위 1/3에 함께 들어오면
 // 화면 기준 번호(docIndex)는 뒤 구역을 가리키기 때문이다(계획 _docs/20261110_01 2번, 계획 검수 1회차 차단 지적). 사용자가 직접 움직여 위치가 이동 목표에서 벗어나면 고정을 풀고 다시 따라간다.
-function onDocScroll() { if (!isDoc()) return; thaw(); freezeWhenQuiet(1500); clearTimeout(scrollTimer); scrollTimer = setTimeout(() => {
-  const p = S.docPin; if (p && Math.abs(S.win.scrollY - p.y) <= 2) { if (S.cur !== p.i) { S.cur = p.i; ui().onSlide(); } else ui().syncOverlay(); return; }
-  S.docPin = null; const i = docIndex(); if (i !== S.cur) { S.cur = i; ui().onSlide(); } else ui().syncOverlay(); }, 60); ui().syncOverlay(); }
+function onDocScroll() { if (!scrolls()) return; thaw(); freezeWhenQuiet(1500); clearTimeout(scrollTimer); scrollTimer = setTimeout(() => {
+  if (!S.doc) return; // 그 사이 다른 파일을 여는 중
+  const p = S.docPin; if (p && pinHeld(p)) { if (S.cur !== p.i) { S.cur = p.i; ui().onSlide(); } else ui().syncOverlay(); return; }
+  S.docPin = null; const i = curIndex(); if (i !== S.cur) { S.cur = i; ui().onSlide(); } else ui().syncOverlay(); }, 60); ui().syncOverlay(); }
 function onFrameLoad() {
   let tries = 0;
-  S.units = null; S.view = 'deck';
+  S.units = null; S.view = 'deck'; S.flow = false; S.docPin = null;
   // 장이 보이면 바로 덱으로 연다. 장이 없으면 잠깐 기다렸다가(덱 코드가 장을 만드는 중일 수 있다) 문서로 연다.
   const settle = S.kind === 'bundle' ? 200 : 8;
   const t = setInterval(() => {
@@ -189,7 +190,8 @@ function onFrameLoad() {
     if (attachDoc() && (deckCandidates(S.doc).length || tries > settle)) {
       clearInterval(t);
       detectView(); refreshEditorCss();
-      S.win.addEventListener('scroll', onDocScroll, { passive: true });
+      // 늘어선 덱은 안쪽 틀(가로로 미는 칸 등)이 굴러가기도 해서 캡처 단계로 듣는다
+      S.win.addEventListener('scroll', onDocScroll, { passive: true, capture: S.flow });
       const done = S.resolveLoad; S.resolveLoad = null;
       if (S.startSlide) { const k = slides().findIndex((s) => s.id === S.startSlide); if (k >= 0) S.pendingIndex = k; S.startSlide = null; }
       goToNow(S.pendingIndex || 0).then(() => { freezeWhenQuiet(2000); ui().onLoaded(); if (done) done(); });

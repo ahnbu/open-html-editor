@@ -21,4 +21,4 @@ async function printPdf(){if(!S.doc||!H.slides().length)return;document.querySel
  const f=document.createElement('iframe');f.id='printFrame';f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none';document.body.appendChild(f);
  await new Promise((r)=>{f.onload=r;f.srcdoc=html});
  const d=f.contentDocument;try{await Promise.all([...d.images].map((i)=>i.decode().catch(()=>{})))}catch(e){/* 못 읽은 그림은 빈 채로 인쇄 */}try{await d.fonts.ready}catch(e){/* 서체 대기 실패는 무시 */}
- msg(tt('msg.pdfOpen'));f.contentWindow.focus();f.contentWindow.print()}
+ f.contentWindow.focus();f.contentWindow.print()}

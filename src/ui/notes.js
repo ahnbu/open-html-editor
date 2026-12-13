@@ -8,7 +8,9 @@ function noteSave(){clearTimeout(nTimer);if(nAt<0||!S.doc)return;H.setNote(nAt,n
 nIn.addEventListener('input',()=>{clearTimeout(nTimer);nTimer=setTimeout(noteSave,700)});
 nIn.addEventListener('blur',noteSave);
 nIn.addEventListener('keydown',(e)=>{e.stopPropagation();if(e.code==='Escape'){e.preventDefault();nIn.blur()}if((e.ctrlKey||e.metaKey)&&e.code==='KeyS'){e.preventDefault();noteSave();if(e.shiftKey)H.saveAs();else H.save()}});
-on('#bNotesFold',()=>{const off=!document.body.classList.contains('notes-off');fold('notes-off',off,'notes');notesLabel()});
-if(pref('notes')==='1')document.body.classList.add('notes-off');
-function notesLabel(){const off=document.body.classList.contains('notes-off');$('#bNotesFold').textContent=tt(off?'notes.unfold':'notes.fold');$('#bNotesFold').title=tt(off?'notes.unfoldTip':'notes.foldTip')}
-notesLabel();window.HE_LANG.onChange(notesLabel);
+// 노트 칸은 기본으로 화면에 없다. 위 「노트」 버튼으로 켜고, 켠 브라우저만 켠 채로 연다(사장 2026-12-13). 발표 보기의 노트(#pvNotes)는 이와 상관없이 보인다.
+// 예전 접기 기억(he-notes)은 읽지 않는다 — 한 번 펼쳤던 브라우저도 숨긴 상태에서 시작한다.
+const notesPressed=()=>$('#bNotes').setAttribute('aria-pressed',String(document.body.classList.contains('notes-on')));
+on('#bNotes',()=>{const show=!document.body.classList.contains('notes-on');if(!show)noteSave();fold('notes-on',show,'notes-on');notesPressed()});
+if(pref('notes-on')==='1')document.body.classList.add('notes-on');
+notesPressed();

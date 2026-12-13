@@ -35,9 +35,11 @@ function alignMany(how) {
   op(T('op.align'), () => S.sel.forEach((el, i) => { const [dx, dy] = to(rs[i]); if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) moveBy([el], dx / s, dy / s); }), S.sel);
 }
 function hostOf() { const sec = slides()[S.cur]; return (sec && sec.querySelector(':scope > .s-body')) || sec || S.doc.body; }
+// 늘어선 덱의 장이 position을 안 정했으면 새 요소(absolute)가 그 장이 아니라 문서 맨 위에 놓인다. 장을 기준으로 삼게 한다.
+function anchorHost(host) { if (S.flow && CS(host).position === 'static') setStyle(host, 'position', 'relative'); return host; }
 function placeNew(el, x, y) {
   el.setAttribute(NEW, '1'); el.style.position = 'absolute'; el.style.left = x + 'px'; el.style.top = y + 'px';
-  op(T('op.new'), () => hostOf().appendChild(el)); setSel([el]); return el;
+  op(T('op.new'), () => anchorHost(hostOf()).appendChild(el)); setSel([el]); return el;
 }
 function addTextBox(text) {
   const sec = slides()[S.cur]; const w = sec.offsetWidth || 1280; const t = S.doc.createElement('div');
@@ -70,5 +72,5 @@ function pasteEl() {
   if (!S.clip) return; const box = S.doc.createElement('div'); box.innerHTML = S.clip; const c = box.firstElementChild; c.setAttribute(NEW, '1');
   c.style.left = (parseFloat(c.style.left) || 0) + 24 + 'px'; c.style.top = (parseFloat(c.style.top) || 0) + 24 + 'px';
   if (!c.style.position) c.style.position = 'absolute';
-  op(T('op.paste'), () => hostOf().appendChild(c)); setSel([c]);
+  op(T('op.paste'), () => anchorHost(hostOf()).appendChild(c)); setSel([c]);
 }

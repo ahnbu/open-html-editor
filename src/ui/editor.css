@@ -27,18 +27,15 @@ input[type=color]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cur
 #work{flex:1;display:grid;grid-template-columns:168px 1fr;min-height:0}
 #thumbs{background:#F6F4F1;border:0;width:100%;flex:1;min-height:0}
 #canvas{position:relative;min-width:0;min-height:0;padding:14px;display:flex;flex-direction:column;gap:10px}
-#stage{flex:1;border:0;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.14);min-width:0;min-height:0;margin:auto}
+#stage{flex:1;height:100%;border:0;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.14);min-width:0;min-height:0;margin:auto}/* height: 파일을 연 직후(크기 맞추기 전)에도 작업 영역 높이를 갖게 — 없으면 틀 기본값 150px에서 덱 종류를 판정한다 */
 /* 장표 확대·축소(계획 _docs/20261109_03 2번): 무대를 스크롤 상자에 담아, 커지면 회색 영역에 스크롤이 생긴다 */
 #stageWrap{flex:1;min-width:0;min-height:0;overflow:auto;display:flex}
 #overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 /* 발표자 노트 입력 칸: 슬라이드 아래(파워포인트와 같은 자리) */
-#notesBar{flex:none;background:var(--white);border:1px solid var(--line);border-radius:6px;padding:8px 12px 10px;display:flex;flex-direction:column;gap:4px}
-#notesBar .nh{display:flex;justify-content:space-between;align-items:center}
-#notesBar .nh b{font-size:12px;color:var(--blue)}
-#notesBar .nh button{border:0;background:none;color:var(--mid);font:12px Pretendard,-apple-system,sans-serif;cursor:pointer;padding:2px 4px}
-#notesIn{border:0;resize:none;height:60px;font:14px/1.5 Pretendard,-apple-system,sans-serif;color:var(--ink);outline:none;padding:0;background:transparent}
-.notes-off #notesIn{display:none}
-/* 발표자 창: 발표 보기 중 이 편집기 창 전체를 덮는다. 배치는 강의 키트 발표자 도구와 같다 */
+/* 기본은 화면에 없다. 위 「노트」 버튼으로 켠다(src/ui/notes.js, 사장 2026-12-13) */
+#notesBar{display:none;flex:none;background:var(--white);border:1px solid var(--line);border-radius:6px;padding:8px 12px 10px;flex-direction:column}
+.notes-on #notesBar{display:flex}
+#notesIn{border:0;resize:none;height:60px;font:14px/1.5 Pretendard,-apple-system,sans-serif;color:var(--ink);outline:none;padding:0;background:transparent}/* 발표자 창: 발표 보기 중 이 편집기 창 전체를 덮는다. 배치는 강의 키트 발표자 도구와 같다 */
 #pv{position:fixed;inset:0;z-index:60;background:var(--dark);color:#fff;display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) 132px;gap:12px;padding:14px;font-family:Pretendard,-apple-system,sans-serif;outline:none}
 #pv[hidden]{display:none}
 #pv header{grid-column:1/3;display:flex;align-items:center;gap:12px;font-weight:600;font-size:17px;min-width:0}
@@ -69,21 +66,21 @@ input[type=color]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cur
 .marq{position:absolute;border:1px solid var(--blue);background:color-mix(in srgb,var(--blue) 10%,transparent);pointer-events:none}
 .hd{position:absolute;width:10px;height:10px;background:#fff;border:2px solid var(--blue);pointer-events:auto}
 .tag{position:absolute;background:var(--blue);color:#fff;font-size:12px;padding:2px 7px;border-radius:3px;white-space:nowrap}
-#status{background:var(--white);border-top:1px solid var(--line);display:flex;align-items:center;gap:18px;padding:8px 14px;font-size:12px;color:var(--mid);flex:none}
-#status .r{margin-left:auto}#msg{flex:0 1 auto;min-width:0;max-height:3em;overflow:auto;white-space:pre-line}#where{flex:none}
-/* 단축키 안내는 남은 폭만 쓰고 넘치면 말줄임 — 오른쪽 끝 확대 조절기를 덮지 않는다 */
-#status .r{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#status{background:var(--white);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:8px 14px;font-size:12px;color:var(--mid);flex:none}
+/* 아래 줄은 평소 쪽 번호와 확대 조절기만. #msg는 실패·경고가 있을 때만 왼쪽에 찬다 */
+#msg{margin-right:auto;flex:0 1 auto;min-width:0;max-height:3em;overflow:auto;white-space:pre-line}#pos{flex:none;font-variant-numeric:tabular-nums}
 #zoomBox{flex:none;display:flex;align-items:center;gap:6px;margin:-6px 0 -6px 0}
 #zoomBox button{min-width:28px;height:28px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--white);color:var(--ink);font:inherit;font-size:12px;line-height:1;cursor:pointer}
 #zoomBox button:hover{border-color:var(--mid)}
 #zoomBox button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 #zoomBox button:disabled{opacity:.45;cursor:default}
+#zoomFit{display:grid;place-items:center}#zoomFit svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #zoomPct{min-width:3.6em;text-align:center;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 /* 제목 막대 */
 #title .brandmini{display:flex;align-items:center;gap:8px;font-weight:700}
 #fname{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.28);border-radius:5px;color:#fff;font:inherit;padding:4px 10px;width:22ch;min-width:10ch;max-width:44ch}
 #fname:hover{border-color:rgba(255,255,255,.55)}#fname:focus{outline:2px solid var(--tint);background:rgba(255,255,255,.14)}
-.fext{opacity:.65;margin-left:-6px}#pos{opacity:.8}
+.fext{opacity:.65;margin-left:-6px}
 .tbtn{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:5px;padding:4px 10px;font-family:inherit;font-size:12px;line-height:1.2;cursor:pointer}.tbtn:hover{background:rgba(255,255,255,.12)}
 /* 한 줄 막대(계획 _docs/20261105_04 2a, 승인 시안 _docs/20261105_03_피드백-재분류/시안/시안_A.png). 2단 리본·접기를 대신한다 */
 #title{gap:8px;padding:6px 12px;min-height:52px;flex:none}
@@ -124,7 +121,7 @@ dialog button.dgbtn{background:var(--danger);border-color:var(--danger);color:#f
 #hoRow input::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left var(--dur-fast) var(--ease-out)}
 #hoRow input:checked{background:var(--blue)}#hoRow input:checked::after{left:16px}#hoRow input:disabled{opacity:.5;cursor:default}
 /* 좁은 PC 폭: 위치 글자(왼쪽 목록에도 있음)·저장 상태 글자(점은 남김)를 빼고 아이콘 칸을 줄여 한 줄을 지킨다 */
-@media (max-width:1240px){#title #pos{display:none}#title #stateText{display:none}#title .fext{display:none}.bsep{margin:0 2px}.ib{width:36px}.sizebox{width:50px}.sizebox .size{width:44px}.pill{padding:0 10px}}
+@media (max-width:1240px){#title #stateText{display:none}#title .fext{display:none}.bsep{margin:0 2px}.ib{width:36px}.sizebox{width:50px}.sizebox .size{width:44px}.pill{padding:0 10px}}
 @media (max-width:1100px){.pill.share span{display:none}.pill.share{padding:0 9px}}
 .mb{width:34px;height:32px;display:grid;place-items:center;background:transparent;border:0;border-radius:6px;cursor:pointer;position:relative}
 .mb svg{width:19px;height:19px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -132,7 +129,6 @@ dialog button.dgbtn{background:var(--danger);border-color:var(--danger);color:#f
 .mb.save{background:var(--blue);margin-left:4px}.mb.save:hover{background:#E64E0C}.mb.sep{width:1px;height:20px;background:rgba(255,255,255,.25);margin:0 4px;padding:0;cursor:default}
 .mb:focus-visible{outline:2px solid #fff;outline-offset:1px}
 #title .brandmini{flex:none}
-@media (max-width:1200px){#status .r{display:none}#zoomBox{margin-left:auto}}
 /* 저장 나눔 버튼 */
 .savewrap{display:flex;position:relative}.savewrap .btn.save{border-radius:6px 0 0 6px}
 .btn.savedd{min-width:0;width:22px;padding:0;justify-content:center;background:#E64E0C;border-radius:0 6px 6px 0;color:#fff}.btn.savedd svg{width:12px;height:12px;stroke:#fff;stroke-width:2.4}.btn.savedd:hover:not(:disabled){background:#C9430A}
@@ -144,10 +140,10 @@ dialog button.dgbtn{background:var(--danger);border-color:var(--danger);color:#f
 .colorbtn{position:relative}
 /* 왼쪽 목록 */
 #side{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:#F6F4F1}
-#sideHead{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 6px 10px;font-size:12px;color:var(--mid);border-bottom:1px solid var(--line)}
+#sideHead{display:flex;justify-content:flex-end;align-items:center;padding:4px 8px;font-size:12px;color:var(--mid);border-bottom:1px solid var(--line)}
 #sideHead button,#rail button{background:transparent;border:0;color:var(--mid);font-family:inherit;font-size:12px;cursor:pointer;border-radius:4px;padding:3px 6px}#sideHead button:hover,#rail button:hover{background:var(--tint);color:var(--ink)}
 #rail{display:none;flex-direction:column;align-items:center;padding-top:6px;gap:8px;font-size:11px;color:var(--mid);border-right:1px solid var(--line);background:#F6F4F1}
-#rail span{writing-mode:vertical-rl}
+#sideHead button,#rail button{display:grid;place-items:center;width:28px;height:24px;padding:0}#sideHead svg,#rail svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .side-off #work{grid-template-columns:32px 1fr}.side-off #side{display:none}.side-off #rail{display:flex}
 /* 코멘트 */
 .btn.on.cmt{background:#FFF8F4}.btn.on.cmt svg{stroke:#E0502E}
@@ -201,12 +197,14 @@ body.rb-open #title>.menuwrap{margin-left:auto}
 #ribbon .badge{top:2px;right:6px}
 #ribbon .menu{z-index:30}
 @media (max-width:1240px){#ribbon :is(.ri>.ib,.ri>.mi,.ri>.menuwrap>.ib,.ri>.sub>.mi){min-width:44px;padding-left:2px;padding-right:2px;font-size:11px}#ribbon .rg{padding:0 3px}}
-/* 접기 버튼: 펼침 「메뉴 접기 ⌃」, 접힘 ⌄만(이름은 말풍선·aria-label) */
-#bFold{height:40px;min-width:40px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 10px;border:0;background:transparent;color:#fff;border-radius:8px;font-family:inherit;font-weight:600;font-size:12.5px;line-height:1;cursor:pointer;flex:none;white-space:nowrap}
+/* 1280 폭에서 「노트」 버튼까지 한 줄에 담는다 */
+@media (max-width:1300px){#ribbon .rg{padding:0 3px}}
+/* 접기 버튼: 펼침 ⌃, 접힘 ⌄ 아이콘만(이름은 말풍선·aria-label, 사장 2026-12-13) */
+#bFold{height:40px;width:40px;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;color:#fff;border-radius:8px;cursor:pointer;flex:none}
 #bFold:hover{background:rgba(255,255,255,.14)}#bFold:focus-visible{outline:2px solid #fff;outline-offset:1px}
 #bFold svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #bFold .dn{display:none}
-body:not(.rb-open) #bFold{width:40px;padding:0}body:not(.rb-open) #bFold .up{display:none}body:not(.rb-open) #bFold .dn{display:block}
+body:not(.rb-open) #bFold .up{display:none}body:not(.rb-open) #bFold .dn{display:block}
 /* 언어 버튼 「한 | EN」: 누름 칸 높이 24px 이상 */
 #title .lang button{padding:5px 8px;min-height:24px}
 /* 주황(--blue 자리) 바탕 위 글자는 먹색: 흰 글자는 주황 위에서 대비가 3:1에 그친다(첫 화면 B안과 같은 규칙, 시안 _docs/20261105_20_편집기색-시안) */

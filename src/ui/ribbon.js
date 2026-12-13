@@ -5,7 +5,9 @@ const H=window.HE,S=H.S,$=(s)=>document.querySelector(s);
 // 화면 문구: t는 꾸밈(<br>) 포함, tt는 글자만
 const t=(k,v)=>window.HE_T(k,v),tt=(k,v)=>window.HE_TT(k,v);
 const REASON={el:'need.el',many:'need.many',img:'need.img',cell:'need.cell'};
-const msg=(t)=>{$('#msg').textContent=t};
+// 아래 줄은 평소 비워 둔다(사장 2026-12-13). 실패·경고와 눈에 안 보이는 결과(복사 등)만 띄우고 8초 뒤 지운다. keep은 상태가 이어지는 동안 남길 경고다.
+let msgTimer=0;
+const msg=(t,keep)=>{clearTimeout(msgTimer);$('#msg').textContent=t;if(t&&!keep)msgTimer=setTimeout(()=>{$('#msg').textContent=''},8000)};
 // 언어에 따라 바뀌는 버튼 이름. 막대 아이콘은 글자가 없어 말풍선(title)과 aria-label이 이름이다.
 function aiLabels(){const k=S.serverAI?'btn.aiApply':'btn.aiCopy';$('#aiLabel').innerHTML=t(k);const tip=tt(S.serverAI?'btn.aiApplyTip':'btn.aiCopyTip');$('#bAI').title=tip;$('#bAI').setAttribute('aria-label',tt(k));$('#bAI').dataset.t=tip;/* 아이콘: 사이트는 복사(겹친 네모), 내 맥 연결 모드는 반짝이(계획 _docs/20261110_01 4번) */$('#bAI').classList.toggle('apply',!!S.serverAI)}
 aiLabels();
@@ -28,7 +30,7 @@ function syncMini(){}
 // 같은 버튼 요소를 리본 칸과 원래 자리(주석 표시) 사이로 옮긴다 — 복제하지 않으므로 id·동작·꺼짐 상태가 하나로 유지된다.
 const RB={edit:['#bUndo','#bRedo','#bFind'],insert:['#bText','#bImgAdd'],text:['#bBold',()=>$('#bColor').parentElement,'#bSize','#alignWrap'],
  object:['#bDup',()=>$('#mArr').parentElement,'#bImg',()=>$('#mTbl').parentElement,'#bDel'],slide:['#bSDup','#bSPrev','#bSNext','#bSDel'],
- review:['#bComment','#bAI'],view:['#bGrid','#bView','#bSteps'],align:['#bAlignL','#bAlignC','#bAlignR']};
+ review:['#bComment','#bAI'],view:['#bGrid','#bView','#bNotes','#bSteps'],align:['#bAlignL','#bAlignC','#bAlignR']};
 // AI용 복사·발표 보기는 이름이 상황에 따라 바뀐다(로컬 「AI 반영」, 발표 창 「돌아가기」). 숨은 이름표(#aiLabel·#viewLabel)를 한 줄 글자로 옮겨 리본 이름으로 쓴다.
 for(const id of ['aiLabel','viewLabel']){const src=document.getElementById(id),r=document.createElement('span');r.className='rl';src.parentElement.appendChild(r);
  const copy=()=>{r.textContent=src.innerHTML.replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').trim()};copy();new MutationObserver(copy).observe(src,{childList:true,characterData:true,subtree:true})}
@@ -36,7 +38,7 @@ const rbMoves=[];
 for(const [slot,list] of Object.entries(RB))for(const s of list){const el=typeof s==='function'?s():$(s);const ph=document.createComment('rb');el.parentNode.insertBefore(ph,el);rbMoves.push({el,ph,slot})}
 const rbSlot=(slot)=>slot==='align'?$('#alignMenu'):document.querySelector('#ribbon [data-slot="'+slot+'"]');
 const rbOpen=()=>document.body.classList.contains('rb-open');
-function foldLabel(){const open=rbOpen(),b=$('#bFold'),n=tt(open?'menu.foldMenu':'menu.unfoldMenu');b.querySelector('.fl').textContent=open?n:'';b.title=n;b.setAttribute('aria-label',n);b.setAttribute('aria-expanded',String(open))}
+function foldLabel(){const open=rbOpen(),b=$('#bFold'),n=tt(open?'menu.foldMenu':'menu.unfoldMenu');b.title=n;b.setAttribute('aria-label',n);b.setAttribute('aria-expanded',String(open))}
 function setRibbon(open,save){
  document.querySelectorAll('.menu.open').forEach((x)=>x.classList.remove('open'));
  for(const m of rbMoves){if(open)rbSlot(m.slot).appendChild(m.el);else m.ph.parentNode.insertBefore(m.el,m.ph)}

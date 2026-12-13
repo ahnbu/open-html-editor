@@ -11,7 +11,7 @@ const bootDone = () => document.documentElement.classList.remove('he-boot');
   const rec = await H.draftRead();
   if (!rec) { try { sessionStorage.removeItem('he-draft'); } catch (e) { /* 없음 */ } }
   if (!rec || document.body.classList.contains('loaded')) { bootDone(); return; } // 그 사이 사용자가 다른 파일을 열었으면 그대로 둔다
-  try { await H.draftRestore(rec); msg(tt('msg.restoredDraft')); } catch (e) { console.warn('draft', e); bootDone(); }
+  try { await H.draftRestore(rec); } catch (e) { console.warn('draft', e); bootDone(); }
 })();
 // 탭을 닫거나 새로고침하는 순간에도 마지막 상태를 한 번 더 남긴다(기다려 주지 않으므로 평소의 잦은 저장이 본 장치다)
 addEventListener('pagehide', () => { H.draftNow(); });

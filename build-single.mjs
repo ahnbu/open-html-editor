@@ -65,7 +65,7 @@ export function build() {
     `<script>window.HE_I18N=${js(JSON.stringify(dict))};</script>`,
     ...files(BOOT).map(([, t]) => `<script>\n${js(t)}</script>`),
     `<script>\n(function () {\n'use strict';\n${files(CORE).map(([f, t]) => `// ---- ${f}\n${js(t)}`).join('\n')}\n})();\n</script>`,
-    // 첫 화면 「샘플로 바로 둘러보기」 버튼이 여는 덱 = 시연 창과 같은 공익활동AI교육 덱(tools/landing-deck*.html 장을 완결 문서로 감싼다). 영어 화면은 영어판. 옛 예시 덱은 tools/_archive/example-deck.html에 보관. 외부 요청 없이 파일 안에 넣는다.
+    // 첫 화면 「샘플로 바로 둘러보기」 버튼이 여는 덱 = 시연 창과 같은 강의 덱 장(tools/landing-deck*.html 장을 완결 문서로 감싼다). 영어 화면은 영어판. 옛 예시 덱은 tools/_archive/example-deck.html에 보관. 외부 요청 없이 파일 안에 넣는다.
     `<script>window.HE_EXAMPLE=${js(JSON.stringify(wrapDeck(read('tools/landing-deck.html') || '', 'ko')))};window.HE_EXAMPLE_EN=${js(JSON.stringify(wrapDeck(read('tools/landing-deck.en.html') || '', 'en')))};</script>`,
     // 첫 화면 아래 시연 창에 띄우는 실제 강의 덱 장(tools/landing-deck.html, 사진 없는 장만)
     `<script>window.HE_LANDDECK=${js(JSON.stringify((read('tools/landing-deck.html') || '').replace(/<!--[\s\S]*?-->\s*/, '')))};</script>`,
@@ -106,7 +106,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   html = html.replace('<script>window.HE_I18N=', () => `<script>window.HE_BUILD='${version}';</script>\n<script>window.HE_I18N=`);
   writeFileSync(out, html);
   writeFileSync(join(dirname(out), 'sw.js'), serviceWorker(version));
-  // Link-card image (og:image in editor.html). A plain static file next to the page; not part of the single-file app.
-  if (existsSync(join(H, 'static', 'og.png'))) copyFileSync(join(H, 'static', 'og.png'), join(dirname(out), 'og.png'));
+  // Link-card image (og:image in editor.html) and the files search engines read. Plain static files next to the page; not part of the single-file app.
+  for (const f of ['og.png', 'robots.txt', 'sitemap.xml']) if (existsSync(join(H, 'static', f))) copyFileSync(join(H, 'static', f), join(dirname(out), f));
   console.log('built:', out.replace(H + '/', ''), Math.round(html.length / 1024) + 'KB', 'version', version);
 }

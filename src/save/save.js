@@ -103,9 +103,14 @@ const saveStamp = (d = new Date()) => { const z = (n) => String(n).padStart(2, '
 function baseName() {
   const old = ['_edit', T('file.suffix')]; let n = S.name.replace(/\.html?$/i, ''), prev;
   do { prev = n; n = n.replace(/\s*\(\d+\)$/, '').replace(/_\d{8}_\d{4}$/, ''); for (const s of old) if (s && n.endsWith(s) && n.length > s.length) n = n.slice(0, -s.length); } while (n !== prev);
+  const dated = n.match(/^(.*)_\d{8}$/);
+  if (dated && isSample(dated[1])) n = dated[1];
   return n || 'document';
 }
-const fileName = () => (S.saveName || baseName() + '_' + saveStamp()).replace(/\.html?$/i, '') + '.html';
+// 첫 화면의 공개 샘플은 시각 없이 날짜만 붙인다(사장 2026-12-13). 내 파일의 이름 규칙(날짜_시각)은 그대로다.
+const isSample = (n) => Object.values(window.HE_I18N || {}).some((d) => String(d['land.exName'] || '').replace(/\.html?$/i, '') === n);
+const autoName = () => { const n = baseName(); return n + '_' + (isSample(n) ? saveStamp().slice(0, 8) : saveStamp()); };
+const fileName = () => (S.saveName || autoName()).replace(/\.html?$/i, '') + '.html';
 api.saveStamp = saveStamp;
 api.fileName = fileName;
 api.rename = (n) => { n = String(n || '').trim().replace(/[\\/:*?"<>|]/g, '').replace(/\.html?$/i, ''); if (!n) return fileName(); S.saveName = n; if (S.handle && S.handle.name !== n + '.html') { S.handle = null; S.handleStamp = 0; } return fileName(); };

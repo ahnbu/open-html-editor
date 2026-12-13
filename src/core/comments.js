@@ -3,9 +3,11 @@
 // 코멘트가 가리키는 요소: 장 번호·장 id와 요소의 글자 일부, 장 안 위치(%)를 함께 남긴다. AI가 어디인지 찾을 수 있게 한다.
 // 문서(a4·page)에서는 누른 자리를 품은 쪽·구역이 기준이다. slide 칸은 덱의 장·문서의 쪽·구역 순번(1부터)이다(docs/comment-format.md).
 function addComment(x, y, el) {
-  const k = isDoc() ? unitAt(y) : S.cur;
+  const k = scrolls() ? unitAt(x, y) : S.cur;
   const sec = slides()[k]; if (!sec) return null; const r = sec.getBoundingClientRect();
   const c = { id: 'c' + Date.now().toString(36), slide: k + 1, view: S.view, slideId: sec.id || '', x: +(((x - r.left) / r.width) * 100).toFixed(1), y: +(((y - r.top) / r.height) * 100).toFixed(1), target: el ? (el.textContent || el.getAttribute('alt') || el.tagName.toLowerCase()).replace(/\s+/g, ' ').trim().slice(0, 80) : '', text: '' };
+  // 늘어선 덱은 장 사이 틈·설명 글을 눌러 가장 가까운 장에 달 수 있다. 위치는 규격(0~100)대로 그 장 안에 둔다.
+  if (S.flow) { c.x = Math.max(0, Math.min(100, c.x)); c.y = Math.max(0, Math.min(100, c.y)); }
   S.comments.push(c); return c;
 }
 const commentsDirty = () => ui().onComments();

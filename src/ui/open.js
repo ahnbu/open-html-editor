@@ -34,7 +34,6 @@ function handoffRow(){$('#bShare').parentElement.hidden=!!S.server;const c=$('#c
 async function copyText(text){try{await navigator.clipboard.writeText(text);return true}catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e2){ok=false}ta.remove();return ok}}
 // 안내문: 보낼 파일에 받는 분 버튼이 있는지에 따라 다르다(공유용 저장을 했으면 그 결과, 아니면 지금 토글)
 const guideText=(withBtn)=>tt(withBtn?'guide.withButton':'guide.noButton',{url:H.HANDOFF_SITE+'/'});
-function showGuide(){}
 const closeMenus=()=>document.querySelectorAll('.menu.open').forEach((x)=>x.classList.remove('open'));
 $('#bGuide').addEventListener('click',async()=>{const ok=await copyText(guideText(S.lastShareText?!!S.lastShareHandoff:shareOn()));closeMenus();msg(ok?tt('msg.guideCopied'):tt('msg.copyFailed'))});
 $('#bShareSave').addEventListener('click',async()=>{const r=await H.shareSave();const ok=await copyText(guideText(r.handoff));closeMenus();msg(tt(ok?'msg.shareSaved':'msg.shareSavedNoCopy',{file:r.file}))});
@@ -45,7 +44,7 @@ if(location.hash==='#handoff'){
  if(window.opener&&H.handoffSupported){
   let got=false;
   addEventListener('message',async(e)=>{const d=e.data;if(got||e.source!==window.opener||!d||d.t!=='ohe-doc'||typeof d.gz!=='string'||!d.gz)return;got=true;
-   try{const r=await H.receiveHandoff(d);if(r.lost)msg(tt('msg.handoffLostImages',{n:r.lost}));else if(!S.missing.size&&S.kind!=='bundle')msg(tt('msg.openedHandoff'))}catch(err){got=false;console.warn('handoff',err);if(!loaded())bootDone()}});
+   try{const r=await H.receiveHandoff(d);if(r.lost)msg(tt('msg.handoffLostImages',{n:r.lost}))}catch(err){got=false;console.warn('handoff',err);if(!loaded())bootDone()}});
   try{window.opener.postMessage('ohe-ready','*')}catch(e){/* 보낸 창이 닫혔다 */}
   // 보낸 창이 문서를 주지 않으면(닫혔거나 다른 페이지) 첫 화면을 되돌린다
   setTimeout(()=>{if(!got&&!loaded())bootDone()},8000);

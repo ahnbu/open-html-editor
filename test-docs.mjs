@@ -50,8 +50,8 @@ const visible = (p, sel) => p.evaluate((s) => { const e = document.querySelector
 // ---- 2a/2b: view kind is detected, left list follows, no mode switch
 {
   const p = await open(files.resume);
-  const v = await p.evaluate(() => ({ view: window.HE.viewKind(), n: window.HE.slides().length, side: document.querySelector('#sideCount').textContent, cards: document.querySelector('#thumbs').contentDocument.querySelectorAll('.he-card').length }));
-  t('2a A4 resume opens as A4 pages, left list shows 2 pages', v.view === 'a4' && v.n === 2 && v.cards === 2 && v.side.includes('2'));
+  const v = await p.evaluate(() => ({ view: window.HE.viewKind(), n: window.HE.slides().length, pos: document.querySelector('#pos').textContent, cards: document.querySelector('#thumbs').contentDocument.querySelectorAll('.he-card').length }));
+  t('2a A4 resume opens as A4 pages, left list shows 2 pages', v.view === 'a4' && v.n === 2 && v.cards === 2 && v.pos === '1 / 2');
   await moreIf(p); // 장 단위 버튼은 펼친 메뉴의 「슬라이드」 묶음, 접으면 ⋯ 메뉴 안(계획 _docs/20261105_04 2b·_06) — 메뉴를 연 채로 본다
   t('2a deck-only buttons hidden for documents, no mode switch button', await visible(p, '#bFind') && !(await visible(p, '#bSDup')) && !(await visible(p, '#bView')) && !(await visible(p, '#bGrid')) && !(await p.$('[data-view-switch],#bMode')));
   await moreIf(p);
@@ -122,7 +122,7 @@ async function roundTrip(file, sel) {
 {
   const p = await open(files.long);
   const st = await p.evaluate(() => ({ msg: document.querySelector('#msg').textContent, h: window.HE.S.doc.documentElement.scrollHeight }));
-  t('2e long page (>20000px) shows the limit notice and the editor responds', st.h > 20000 && st.msg === await p.evaluate(() => window.HE_TT('msg.longPage')) && await p.evaluate(async () => { await window.HE.goTo(15); return window.HE.S.cur === 15; }));
+  t('2e long page (>20000px) opens without a notice and the editor responds', st.h > 20000 && st.msg === '' &&await p.evaluate(async () => { await window.HE.goTo(15); return window.HE.S.cur === 15; }));
   const orig = await norm(p, LONG);
   const same = await norm(p, await save(p));
   const c = await at(p, '#h7'); await p.mouse.dblclick(c.x, c.y); await p.keyboard.press('End'); await p.keyboard.type('Z'); await p.keyboard.press('Escape');
@@ -182,14 +182,14 @@ async function roundTrip(file, sel) {
     const handle = { name: 'mine.html', async getFile() { return { lastModified: stamp }; }, async createWritable() { return { async write() { written += 1; }, async close() { stamp += 1; } }; } };
     window.showSaveFilePicker = async () => handle;
     await H.saveAs();
-    const where = document.querySelector('#where').textContent;
+    const where = document.querySelector('#bSave').title;
     stamp = 5000; // another program (e.g. an AI) changed the file on disk
     let asked = 0; const real = window.HEUI.askConflict; window.HEUI.askConflict = async () => { asked += 1; return 'no'; };
     H.S.dirty = 1; await H.save(); const afterCancel = written;
     window.HEUI.askConflict = async () => { asked += 1; return 'go'; }; await H.save(); window.HEUI.askConflict = real;
     return { where, asked, afterCancel, written };
   });
-  t('3f after Save As the status line says saves overwrite that file', r.where === await p.evaluate(() => window.HE_TT('where.overwrite')));
+  t('3f after Save As the save button tooltip says saves overwrite that file', r.where === await p.evaluate(() => window.HE_TT('where.overwrite') + ' (Ctrl+S)'));
   t('3e file changed on disk: asks before overwriting, cancel keeps it, overwrite writes', r.asked === 2 && r.afterCancel === 1 && r.written === 2);
   await p.close();
 }
@@ -317,7 +317,7 @@ async function roundTrip(file, sel) {
   };
   {
     const { q, np } = await receive(files.gen, 'gen-saved.html');
-    const r = await np.evaluate((img) => { const S = window.HE.S; return { name: S.name, title: S.doc.getElementById('t').textContent, gen: S.orig.querySelectorAll('.gen').length, on: S.orig.querySelector('.slide').classList.contains('on'), img: S.orig.getElementById('big').getAttribute('src') === img[0] && S.orig.getElementById('big2').getAttribute('src') === img[1], btn: !!S.doc.getElementById('ohe-edit'), chk: document.querySelector('#chkHandoff').checked, msg: document.querySelector('#msg').textContent, want: window.HE_TT('msg.openedHandoff'), hash: location.hash }; }, [BIGIMG, BIGIMG2]);
+    const r = await np.evaluate((img) => { const S = window.HE.S; return { name: S.name, title: S.doc.getElementById('t').textContent, gen: S.orig.querySelectorAll('.gen').length, on: S.orig.querySelector('.slide').classList.contains('on'), img: S.orig.getElementById('big').getAttribute('src') === img[0] && S.orig.getElementById('big2').getAttribute('src') === img[1], btn: !!S.doc.getElementById('ohe-edit'), chk: document.querySelector('#chkHandoff').checked, msg: document.querySelector('#msg').textContent, want: '', hash: location.hash }; }, [BIGIMG, BIGIMG2]);
     t('8a-4 button in the received file opens the editor in a new tab with the document loaded (no upload, no extra requests)', r.name === 'gen-saved.html' && r.title === 'Gen deck' && !r.btn && r.chk && r.msg === r.want && r.hash === '' && ext.length === 0);
     t('8a-5 the editor gets the original source (script-made element 0, class unchanged) and two 3KB images with the same length and ending each come back as themselves', r.gen === 0 && !r.on && r.img);
     if (ext.length) console.log('external requests', ext.slice(0, 5));
@@ -394,8 +394,8 @@ async function roundTrip(file, sel) {
   const before = await p.evaluate(() => ({ name: window.HE.S.name, dirty: window.HE.isDirty() }));
   p.on('dialog', (d) => d.accept());
   await p.reload(); await p.waitForFunction(() => document.body.classList.contains('loaded') && window.HE.S.doc, null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(400);
-  const after = await p.evaluate(() => ({ loaded: document.body.classList.contains('loaded'), name: window.HE.S.name, kept: !!window.HE.S.doc && window.HE.S.doc.body.textContent.includes('RELOADKEEP'), dirty: window.HE.isDirty(), msg: document.querySelector('#msg').textContent === window.HE_TT('msg.restoredDraft') }));
-  t('reload keeps the edited document open (same name, edit kept, still unsaved, message)', before.dirty && after.loaded && after.name === before.name && after.kept && after.dirty && after.msg);
+  const after = await p.evaluate(() => ({ loaded: document.body.classList.contains('loaded'), name: window.HE.S.name, kept: !!window.HE.S.doc && window.HE.S.doc.body.textContent.includes('RELOADKEEP'), dirty: window.HE.isDirty(), quiet: document.querySelector('#msg').textContent === '' }));
+  t('reload keeps the edited document open (same name, edit kept, still unsaved, no message)', before.dirty && after.loaded && after.name === before.name && after.kept && after.dirty && after.quiet);
   await p.click('#bHome'); await p.waitForSelector('#dlgHome[open]', { timeout: 3000 }).catch(() => {});
   await Promise.all([p.waitForNavigation().catch(() => {}), p.click('#dlgHome button[value="discard"]')]); await p.waitForTimeout(500);
   await p.reload(); await p.waitForTimeout(1200);

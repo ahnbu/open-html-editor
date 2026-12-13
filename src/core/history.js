@@ -61,14 +61,14 @@ const endRaw = end;
 async function undo() {
   finishText();
   const e = S.undo.pop(); if (!e) return;
-  if (e.type === 'doc') { S.redo.push({ type: 'doc', text: ser(S.orig), index: S.cur, label: e.label }); S.orig = parse(e.text); await render(e.index); }
+  if (e.type === 'doc') { ui().beforeSlideOp(); const ids = slideIds(); S.redo.push({ type: 'doc', text: ser(S.orig), index: S.cur, label: e.label }); S.orig = parse(e.text); await render(e.index); followComments(ids); }
   else { const p = e.plain || (e.plain = plainRecs(e.recs)); applyRecs(p, true); S.redo.push(e); }
   S.dirty -= 1; ui().onChange(T('msg.undone', { label: e.label }));
 }
 async function redo() {
   finishText();
   const e = S.redo.pop(); if (!e) return;
-  if (e.type === 'doc') { S.undo.push({ type: 'doc', text: ser(S.orig), index: S.cur, label: e.label }); S.orig = parse(e.text); await render(e.index); }
+  if (e.type === 'doc') { ui().beforeSlideOp(); const ids = slideIds(); S.undo.push({ type: 'doc', text: ser(S.orig), index: S.cur, label: e.label }); S.orig = parse(e.text); await render(e.index); followComments(ids); }
   else { applyRecs(e.plain, false); S.undo.push(e); }
   S.dirty += 1; ui().onChange(T('msg.redone', { label: e.label }));
 }

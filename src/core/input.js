@@ -74,7 +74,7 @@ api.inBox = inBox;
 // 배율 1일 때의 「요소 위치 ÷ CSS 크기」를 기준으로 잡아, 덱 자체에 zoom이 걸린 문서도 기준이 같아 1로 남는다.
 function rectK() {
   // 문서(구역·쪽)는 배율을 문서 안 html에 준다 — 요소 좌표와 마우스 좌표가 같은 화면 단위라 보정이 없다(계획 _docs/20261110_01 8번 실측)
-  if (isDoc()) return 1;
+  if (scrolls()) return 1;
   const de = S.doc && S.doc.documentElement; if (!de || !de.offsetWidth) return 1;
   const r = de.getBoundingClientRect().width / de.offsetWidth || 1;
   if ((S.zoom || 1) === 1) { S.rectBase = r; return 1; }
@@ -99,6 +99,7 @@ function hookEvents(win) {
     { const a = document.activeElement; if (a && a !== document.body && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) a.blur(); }
     if (marq) { marq = null; S.marq = null; } // 틀 밖에서 떼어 끝나지 못한 범위 선택은 버린다
     const q = pt(e);
+    if (S.flow) followUnit(q.clientX, q.clientY);
     // 코멘트 모드: 누른 자리에 코멘트를 단다. 요소는 옮기지 않는다.
     if (S.mode === 'comment') { e.preventDefault(); finishText(); const c = addComment(q.clientX, q.clientY, pick(under(q))); if (c) ui().onComments(c.id); return; }
     finishText(); let t = pick(under(q));

@@ -1,8 +1,13 @@
 // 발표 보기 창과 발표자 노트
 // 이 파일은 단독 모듈이 아니다. build-single.mjs가 src/core·src/save 조각을 정해진 순서로 한 함수 안에 이어 붙인다(같은 범위를 쓴다).
 function toggleSteps() { S.stepsOpen = !S.stepsOpen; const st = S.doc.getElementById('he-style'); if (st) st.textContent = stepCss(); ui().onSlide(); }
+// 편집기가 알아본 장에 표시를 달아 청중 창도 같은 장 목록을 쓰게 한다(이 창에 띄우는 사본에만 붙고 저장본에는 없다)
+function markUnits(d) {
+  const found = slides().map((s) => { const id = s.getAttribute(ID); return id && d.querySelector(`[${ID}="${id}"]`); });
+  if (found.every(Boolean)) found.forEach((e) => e.setAttribute('data-he-unit', ''));
+}
 function presentView() {
-  const d = buildPatched(); stripDoc(d); rewriteView(d); const t = ser(d);
+  const d = buildPatched(); markUnits(d); stripDoc(d); rewriteView(d); const t = ser(d);
   const html = (S.bundle ? joinBundle(S.bundle, t) : t).replace(/<\/body>(?![\s\S]*<\/body>)/i, PRESENT_KIT + '</body>');
   const u = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   // 탭이 아니라 화면 크기의 새 창으로 연다. 바깥 화면(프로젝터·보조 모니터)이 있고 화면 배치 권한을 받았으면
@@ -44,16 +49,19 @@ loadScreens(false);
 // 청중 창이 발표자 창(이 편집기 창)과 주고받는 작은 장치. 장 찾기·이동은 편집기의 slides·curIndex·goTo와 같은 규칙이다.
 // 받는 말: go(그 장으로), key(덱에 방향키를 보낸다 — 클릭 단계도 덱이 처리한다), hello(지금 장을 다시 알려 달라).
 // 보내는 말: at(지금 장 번호와 장 수). 파일로 연 편집기는 주소 출처가 없어 '*'로 보낸다. 장 번호 말고는 보내지 않는다.
-const PRESENT_NAV = '<script>(function(){var Q=["deck-stage > section","#deck > section.slide","section.slide",".slide","main > section","body > section","section"];'
+const PRESENT_NAV = '<script>(function(){var Q=["[data-he-unit]","deck-stage > section","#deck > section.slide","section.slide",".slide","main > section","body > section","section"];'
   + 'function L(){for(var i=0;i<Q.length;i++){var r=document.querySelectorAll(Q[i]);if(r.length)return [].slice.call(r)}return []}'
   + 'function cur(){var l=L(),ds=document.querySelector("deck-stage");if(ds&&typeof ds.index==="number")return ds.index;'
   + 'for(var i=0;i<l.length;i++){var c=l[i].classList;if(c.contains("is-active")||c.contains("active")||l[i].hasAttribute("data-deck-active")||c.contains("present"))return i}'
   + 'var b=0,a=-1;l.forEach(function(e,i){var r=e.getBoundingClientRect(),w=Math.min(r.right,innerWidth)-Math.max(r.left,0),h=Math.min(r.bottom,innerHeight)-Math.max(r.top,0),v=getComputedStyle(e),s=w>0&&h>0&&v.display!=="none"&&v.visibility!=="hidden"&&+v.opacity>.05?w*h:0;if(s>a){a=s;b=i}});return b}'
   // 덱 코드가 없어 장이 위아래로 늘어선 덱(스크롤 문서)은 방향키가 듣지 않는다. 그때는 그 장으로 스크롤한다.
   + 'function tall(){var e=document.scrollingElement||document.documentElement;return e.scrollHeight>innerHeight*1.5}'
-  + 'function key(k){if(tall()){var l=L(),t=l[Math.max(0,Math.min(l.length-1,cur()+(k==="ArrowLeft"?-1:1)))];if(t)t.scrollIntoView({block:"start"});return}document.body.dispatchEvent(new KeyboardEvent("keydown",{key:k,code:k,bubbles:true,cancelable:true}))}'
+  // 가로로 나란히 놓고 옆으로 미는 덱도 방향키 코드가 없으면 그 장으로 민다
+  + 'function side(){var l=L();if(l.length<2)return false;var p=l[0].parentElement,o=getComputedStyle(p).overflowX;return(o==="auto"||o==="scroll")&&p.scrollWidth>p.clientWidth+4&&l[1].getBoundingClientRect().left>=l[0].getBoundingClientRect().right-2}'
+  + 'function show(t){t.scrollIntoView({block:"start",inline:side()&&t.offsetWidth<=innerWidth?"center":"nearest"})}'
+  + 'function key(k){if(tall()||side()){var l=L(),t=l[Math.max(0,Math.min(l.length-1,cur()+(k==="ArrowLeft"?-1:1)))];if(t)show(t);return}document.body.dispatchEvent(new KeyboardEvent("keydown",{key:k,code:k,bubbles:true,cancelable:true}))}'
   + 'function go(i){var l=L();if(!l.length)return;i=Math.max(0,Math.min(l.length-1,i));var ds=document.querySelector("deck-stage");if(ds&&ds.goTo){ds.goTo(i);return}'
-  + 'if(tall()){l[i].scrollIntoView({block:"start"});return}'
+  + 'if(tall()||side()){show(l[i]);return}'
   + 'if(cur()!==i&&l[i].dataset.label&&/^\\d/.test(l[i].dataset.label))location.hash="#"+l[i].dataset.label;'
   + 'var n=0;(function st(){var c=cur();if(c===i||n++>l.length*3)return;key(c<i?"ArrowRight":"ArrowLeft");setTimeout(st,40)})()}'
   + 'var last=-1;function tell(){var o=window.opener;if(!o||o.closed)return;var i=cur();if(i!==last){last=i;o.postMessage({he:"at",i:i,n:L().length},"*")}}'

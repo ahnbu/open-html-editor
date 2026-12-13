@@ -19,7 +19,7 @@ They talk through two objects: `window.HE` (editing API, defined in `src/core/ap
 
 1. `openText` reads the file, removes the comment block, and gives every element a temporary `data-he` number.
 2. The document is shown in an `<iframe srcdoc>` with a Content-Security-Policy that blocks `fetch`/XHR/WebSocket/beacon/form posts (`src/core/open.js`). Images, fonts, styles and scripts still load (see README "Security").
-3. `detectView` (`src/core/view-mode.js`) decides **deck** (fixed-size slides shown one at a time), **a4** (portrait pages) or **page** (sections of any height). No mode switch for the user.
+3. `detectView` (`src/core/view-mode.js`) decides **deck** (fixed-size slides), **a4** (portrait pages) or **page** (sections of any height). No mode switch for the user. A deck is found by common selectors (`section.slide`, `.slide`, `section`, …) or by shape (three or more same-size landscape blocks of any tag). A deck whose slides are all laid out and scrolled (`S.flow`) keeps the slide tools, but zoom, navigation and comment placement work like a document.
 4. Every edit is recorded with a `MutationObserver` (`src/core/history.js`). Undo/redo replays the records.
 5. On save, `buildPatched` (`src/save/save.js`) copies **only the edited elements/attributes/styles** from the live document onto a fresh copy of the original, removes the temporary numbers, and adds the comment block (`docs/comment-format.md`).
 
