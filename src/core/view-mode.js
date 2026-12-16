@@ -86,7 +86,10 @@ function declared(el, prop) {
   return v;
 }
 function slideRatio() {
-  if (scrolls() || !S.doc || S.doc.querySelector('deck-stage')) return 0; // 늘어선 덱은 작업 영역을 다 쓴다
+  if (scrolls() || !S.doc) return 0; // 늘어선 덱은 작업 영역을 다 쓴다
+  // deck-stage는 정해진 크기(기본 1920×1080)를 틀에 맞춰 줄이고 남는 자리를 검게 칠한다. 틀을 그 비율로 맞춰야 검은 띠가 없다.
+  const stage = S.doc.querySelector('deck-stage');
+  if (stage) return stage.hasAttribute('noscale') ? 0 : (+stage.getAttribute('width') || 1920) / (+stage.getAttribute('height') || 1080);
   const s = slides()[0]; if (!s) return 0;
   const w = declared(s, 'width'), h = declared(s, 'height');
   if (!PX.test(w) || !PX.test(h)) return 0;

@@ -30,7 +30,7 @@ function syncMini(){}
 // 같은 버튼 요소를 리본 칸과 원래 자리(주석 표시) 사이로 옮긴다 — 복제하지 않으므로 id·동작·꺼짐 상태가 하나로 유지된다.
 const RB={edit:['#bUndo','#bRedo','#bFind'],insert:['#bText','#bImgAdd'],text:['#bBold',()=>$('#bColor').parentElement,'#bSize','#alignWrap'],
  object:['#bDup',()=>$('#mArr').parentElement,'#bImg',()=>$('#mTbl').parentElement,'#bDel'],slide:['#bSDup','#bSPrev','#bSNext','#bSDel'],
- review:['#bComment','#bAI'],view:['#bGrid','#bView','#bNotes','#bSteps'],align:['#bAlignL','#bAlignC','#bAlignR']};
+ review:['#bComment','#bAI'],view:['#bNotes','#bSteps','#bGrid','#bView'],align:['#bAlignL','#bAlignC','#bAlignR']};
 // AI용 복사·발표 보기는 이름이 상황에 따라 바뀐다(로컬 「AI 반영」, 발표 창 「돌아가기」). 숨은 이름표(#aiLabel·#viewLabel)를 한 줄 글자로 옮겨 리본 이름으로 쓴다.
 for(const id of ['aiLabel','viewLabel']){const src=document.getElementById(id),r=document.createElement('span');r.className='rl';src.parentElement.appendChild(r);
  const copy=()=>{r.textContent=src.innerHTML.replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').trim()};copy();new MutationObserver(copy).observe(src,{childList:true,characterData:true,subtree:true})}

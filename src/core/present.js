@@ -7,6 +7,7 @@ function markUnits(d) {
   if (found.every(Boolean)) found.forEach((e) => e.setAttribute('data-he-unit', ''));
 }
 function presentView() {
+  if (S.course) { presentCourse(); return; }
   const d = buildPatched(); markUnits(d); stripDoc(d); rewriteView(d); const t = ser(d);
   const html = (S.bundle ? joinBundle(S.bundle, t) : t).replace(/<\/body>(?![\s\S]*<\/body>)/i, PRESENT_KIT + '</body>');
   const u = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
@@ -45,7 +46,128 @@ function otherScreen(sd) {
   const c = sd.currentScreen;
   return sd.screens.find((s) => s !== c && (s.left !== c.left || s.top !== c.top)) || null;
 }
-loadScreens(false);
+if (!window.HE_COURSE_DECK) loadScreens(false);
+
+// Local lecture decks keep the editor in its own window. Both viewers use the
+// kit's original navigation and receive only edits and position via the editor.
+let courseSession = null;
+function courseEdits(doc) {
+  return new Map([...doc.querySelectorAll('deck-stage > section[data-slide-id]')]
+    .map(section => [section.dataset.slideId, { id: section.dataset.slideId, html: section.outerHTML }])
+    .filter(([id, section]) => S.course.sections.has(id) && S.course.sections.get(id) !== section.html));
+}
+function tellCourse(win, msg) {
+  if (win && !win.closed) win.postMessage({ channel: 'deck-sync', ...msg }, '*');
+}
+// 지금 장 순서와 숨긴 장. 원본 파일과 같으면 빈 글자 — 발표 창은 원본 파일을 읽으므로 다를 때만 주소에 실어 보낸다.
+function courseArrange() {
+  const value = (list) => list.map((s) => s.id).join(',') + '!' + list.filter((s) => s.hidden).map((s) => s.id).join(',');
+  const now = value(slides().map((s) => ({ id: s.dataset.slideId, hidden: s.hasAttribute('data-deck-skip') })));
+  const was = value([...S.course.sections].map(([id, html]) => ({ id, hidden: /\sdata-deck-skip(=|\s|>)/.test(html.match(/^<section\b(?:[^>"']|"[^"]*"|'[^']*')*>/)[0].replace(/="[^"]*"/g, '=""')) })));
+  return now === was ? '' : now;
+}
+const courseIds = () => slides().map((s) => s.dataset.slideId);
+function endCourse() {
+  const session = courseSession;
+  if (!session) return;
+  courseSession = null;
+  clearInterval(session.timer);
+  session.audience.close();
+  session.presenter?.close();
+  if (session.presenter) goTo(session.index);
+  window.focus();
+}
+function presentCourse() {
+  if (courseSession && !courseSession.audience.closed) {
+    courseSession.presenter?.focus();
+    return;
+  }
+  endCourse();
+  const list = slides();
+  if (!list.length) return;
+  finishText();
+  const start = new URL(location.href);
+  start.search = '';
+  start.hash = list[S.cur]?.id || '';
+  const screenWidth = screen.availWidth || screen.width;
+  const screenHeight = screen.availHeight || screen.height;
+  const left = screen.availLeft || 0;
+  const top = screen.availTop || 0;
+  const width = Math.min(1280, screenWidth - Math.min(96, Math.floor(screenWidth / 8)));
+  const height = Math.min(800, screenHeight - Math.min(96, Math.floor(screenHeight / 8)));
+  const features = (x, y) => `popup,width=${width},height=${height},left=${x},top=${y}`;
+  const arrange = courseArrange();
+  if (arrange) start.searchParams.set('arrange', arrange);
+  start.searchParams.set('mode', 'audience');
+  const audience = window.open(start, 'he-course-audience', features(left, top));
+  if (!audience) return;
+  start.searchParams.set('mode', 'presenter');
+  const presenter = window.open(start, 'he-course-presenter', features(left + screenWidth - width, top + screenHeight - height));
+  const session = { audience, presenter, index: S.cur, step: 0, patches: new Map(), timer: 0, arrange, ids: courseIds() };
+  courseSession = session;
+  if (!presenter) ui().onPresent(audience, true);
+  session.timer = setInterval(() => {
+    if (audience.closed || (presenter && presenter.closed)) endCourse();
+  }, 300);
+  if (isDirty() || S.courseChanged) api.courseChange();
+}
+let courseRefreshQueued = false;
+api.courseChange = () => {
+  if (!S.course) return;
+  S.courseChanged = true;
+  if (!courseSession || courseRefreshQueued) return;
+  courseRefreshQueued = true;
+  queueMicrotask(() => {
+    courseRefreshQueued = false;
+    const session = courseSession;
+    if (!session || !S.course) return;
+    // 순서·숨김이 바뀌었으면 두 창이 새 차례로 다시 읽는다. 읽고 나면 ready를 보내 고친 글과 장 자리를 다시 받는다.
+    const arrange = courseArrange();
+    const rearranged = arrange !== session.arrange;
+    if (rearranged) {
+      const current = session.ids[session.index], ids = courseIds();
+      session.arrange = arrange; session.ids = ids;
+      if (ids.includes(current)) session.index = ids.indexOf(current);
+    }
+    const patches = courseEdits(stripDoc(buildPatched()));
+    const changes = [...patches.values()].filter(patch => session.patches.get(patch.id)?.html !== patch.html);
+    for (const id of session.patches.keys()) {
+      if (!patches.has(id)) changes.push({ id, html: S.course.sections.get(id) });
+    }
+    session.patches = patches;
+    for (const win of [session.audience, session.presenter]) {
+      if (rearranged) tellCourse(win, { type: 'arrange', arrange });
+      else if (changes.length) tellCourse(win, { type: 'patch', changes });
+    }
+  });
+};
+api.courseEnd = endCourse;
+api.courseSend = (msg) => {
+  if (!courseSession) return;
+  if (msg.he === 'key') tellCourse(courseSession.audience, { type: 'key', key: msg.k });
+  if (msg.he === 'go') tellCourse(courseSession.audience, { type: 'go', index: msg.i, step: 0 });
+  if (msg.he === 'hello') tellCourse(courseSession.audience, { type: 'ask' });
+};
+addEventListener('message', ({ source, data }) => {
+  const session = courseSession;
+  if (!session || data?.channel !== 'deck-sync') return;
+  if (source === session.audience) {
+    if (data.type === 'at') {
+      session.index = data.index;
+      session.step = data.step;
+      tellCourse(session.presenter, data);
+      if (!session.presenter) ui().onCourseAt?.(data.index, data.step);
+    }
+    if (data.type === 'focus-presenter') (session.presenter || window).focus();
+  } else if (source === session.presenter && data.type === 'go') {
+    tellCourse(session.audience, data);
+  }
+  if ((source === session.audience || source === session.presenter) && data.type === 'ready') {
+    tellCourse(source, { type: 'patch', changes: [...session.patches.values()] });
+    tellCourse(source, { type: source === session.audience ? 'go' : 'at', index: session.index, step: session.step });
+  }
+});
+addEventListener('pagehide', endCourse);
 // 청중 창이 발표자 창(이 편집기 창)과 주고받는 작은 장치. 장 찾기·이동은 편집기의 slides·curIndex·goTo와 같은 규칙이다.
 // 받는 말: go(그 장으로), key(덱에 방향키를 보낸다 — 클릭 단계도 덱이 처리한다), hello(지금 장을 다시 알려 달라).
 // 보내는 말: at(지금 장 번호와 장 수). 파일로 연 편집기는 주소 출처가 없어 '*'로 보낸다. 장 번호 말고는 보내지 않는다.
@@ -74,7 +196,8 @@ function oldNote(i) {
 }
 function noteOf(i) {
   const s = slides()[i]; if (!s) return '';
-  return s.hasAttribute('data-speaker-notes') ? s.getAttribute('data-speaker-notes') : oldNote(i);
+  if (s.hasAttribute('data-speaker-notes')) return s.getAttribute('data-speaker-notes');
+  return S.course && s.hasAttribute('data-notes') ? s.getAttribute('data-notes') : oldNote(i);
 }
 function setNote(i, text) {
   const s = slides()[i]; if (!s || text === noteOf(i)) return;

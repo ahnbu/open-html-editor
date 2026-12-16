@@ -1,7 +1,9 @@
 // 파일 열기와 편집 틀(iframe) 띄우기
 // 이 파일은 단독 모듈이 아니다. build-single.mjs가 src/core·src/save 조각을 정해진 순서로 한 함수 안에 이어 붙인다(같은 범위를 쓴다).
 // ---------- 덱 띄우기 ----------
-async function openText(text, name, files) {
+async function openText(text, name, files, course = null) {
+  if (S.course) api.courseEnd();
+  S.courseChanged = false;
   // 받는 분 블록은 편집 대상에서 뺀다(편집 화면에 버튼이 안 보인다). 공유 토글은 새 파일·다른 파일·받은 문서 모두 켠 채 시작한다(계획 _docs/20261105_04 3a-1).
   text = stripHandoff(text).text; S.shareEdit = true; S.handoffNext = false; S.lastShareText = '';
   const rc = readComments(text); text = rc.text; S.comments = rc.list; S.parked = []; S.unitsPartial = false; S.commentChanged = false; S.saveName = ''; S.handle = null;
@@ -18,6 +20,11 @@ async function openText(text, name, files) {
   }
   S.bundle = splitBundle(text); S.kind = S.bundle ? 'bundle' : 'plain';
   S.orig = parse(S.bundle ? S.bundle.template : text);
+  S.course = course && {
+    html: course.html,
+    sections: new Map([...parse(course.html).querySelectorAll('deck-stage > section[data-slide-id]')]
+      .map(section => [section.dataset.slideId, section.outerHTML])),
+  };
   addIds(S.orig);
   await render(0);
   document.body.classList.add('loaded'); document.dispatchEvent(new Event('he-loaded'));
@@ -31,6 +38,7 @@ const HOOK = '<script data-he-hook>try{parent.__HE_hook(window)}catch(e){}<\/scr
 const HEAD_IN = CSP + HOOK;
 function viewHtml() {
   const d = parse(ser(S.orig)); rewriteView(d);
+  if (S.course) d.querySelectorAll('img').forEach(img => { img.loading = 'lazy'; });
   const html = ser(d).replace(/<head([^>]*)>/i, `<head$1>${HEAD_IN}`);
   if (!S.bundle) return html;
   return joinBundle({ before: S.bundle.before.replace(/<head([^>]*)>/i, `<head$1>${HEAD_IN}`), after: S.bundle.after }, html);
@@ -157,6 +165,8 @@ function attachDoc() {
 const ROOTS = 'html,body,main,#deck,deck-stage,.s-body,section,.slide,.he-cur';
 const stepCss = () => (S.stepsOpen ? (S.flow ? '[data-step],[data-exit],.fragment,[data-step] *,[data-exit] *' : '.he-cur [data-step],.he-cur [data-exit],.he-cur .fragment,.he-cur [data-step] *,.he-cur [data-exit] *') + '{opacity:1!important;visibility:visible!important;pointer-events:auto!important}' : '')
   + '*{user-select:none!important}body *{cursor:pointer!important}' + ROOTS + '{cursor:default!important}'
+  // deck-stage는 남는 자리를 검게 칠한다. 확대·축소 반올림으로 1px이 비쳐도 검은 선이 안 보이게 작업 영역 색(editor.css body)으로 둔다
+  + 'deck-stage{background:#ECE7E1!important}'
   + '[data-he-sel],[data-he-sel] *{cursor:grab!important}[data-he-sel]:active,[data-he-sel]:active *{cursor:grabbing!important}'
   + '[contenteditable=true],[contenteditable=true] *{outline:none;cursor:text!important;user-select:text!important}'
   + '::highlight(he-find){background:#FFE066;color:inherit}::highlight(he-find-cur){background:#FF5B14;color:#fff}'

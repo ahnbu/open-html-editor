@@ -56,23 +56,24 @@ window.deckGo=go;})();
 </body></html>`;
 };
 
-export function build() {
+export function build({ course = false } = {}) {
   let html = read('editor.html');
   if (!html.includes('<!--build:css-->') || !html.includes('<!--build:js-->')) throw new Error('editor.html: build markers missing');
-  const css = files(CSS).map(([f, t]) => `<style data-src="${f}">\n${t}</style>`).join('\n');
+  const css = files(course ? CSS.filter(file => file !== 'src/landing/assets.css') : CSS)
+    .map(([f, t]) => `<style data-src="${f}">\n${t}</style>`).join('\n');
   const dict = Object.fromEntries(files(I18N).map(([f, t]) => [f.replace(/^.*\/|\.json$/g, ''), JSON.parse(t)]));
   const scripts = [
     `<script>window.HE_I18N=${js(JSON.stringify(dict))};</script>`,
     ...files(BOOT).map(([, t]) => `<script>\n${js(t)}</script>`),
     `<script>\n(function () {\n'use strict';\n${files(CORE).map(([f, t]) => `// ---- ${f}\n${js(t)}`).join('\n')}\n})();\n</script>`,
     // 첫 화면 「샘플로 바로 둘러보기」 버튼이 여는 덱 = 시연 창과 같은 강의 덱 장(tools/landing-deck*.html 장을 완결 문서로 감싼다). 영어 화면은 영어판. 옛 예시 덱은 tools/_archive/example-deck.html에 보관. 외부 요청 없이 파일 안에 넣는다.
-    `<script>window.HE_EXAMPLE=${js(JSON.stringify(wrapDeck(read('tools/landing-deck.html') || '', 'ko')))};window.HE_EXAMPLE_EN=${js(JSON.stringify(wrapDeck(read('tools/landing-deck.en.html') || '', 'en')))};</script>`,
+    ...course ? [] : [`<script>window.HE_EXAMPLE=${js(JSON.stringify(wrapDeck(read('tools/landing-deck.html') || '', 'ko')))};window.HE_EXAMPLE_EN=${js(JSON.stringify(wrapDeck(read('tools/landing-deck.en.html') || '', 'en')))};</script>`,
     // 첫 화면 아래 시연 창에 띄우는 실제 강의 덱 장(tools/landing-deck.html, 사진 없는 장만)
     `<script>window.HE_LANDDECK=${js(JSON.stringify((read('tools/landing-deck.html') || '').replace(/<!--[\s\S]*?-->\s*/, '')))};</script>`,
     // 영어 화면에서는 같은 자리 구성의 영어판 장(tools/landing-deck.en.html)을 띄운다. 없으면 한국어 장을 쓴다
-    `<script>window.HE_LANDDECK_EN=${js(JSON.stringify((read('tools/landing-deck.en.html') || '').replace(/<!--[\s\S]*?-->\s*/, '')))};</script>`,
-    ...files(VENDOR).map(([f, t]) => `<script data-src="${f}">\n${js(t)}</script>`),
-    `<script>\n(function () {\n${files(UI).map(([f, t]) => `// ---- ${f}\n${js(t)}`).join('\n')}\n})();\n</script>`,
+    `<script>window.HE_LANDDECK_EN=${js(JSON.stringify((read('tools/landing-deck.en.html') || '').replace(/<!--[\s\S]*?-->\s*/, '')))};</script>`],
+    ...files(course ? [] : VENDOR).map(([f, t]) => `<script data-src="${f}">\n${js(t)}</script>`),
+    `<script>\n(function () {\n${files(course ? UI.filter(file => file !== 'src/landing/landing.js') : UI).map(([f, t]) => `// ---- ${f}\n${js(t)}`).join('\n')}\n})();\n</script>`,
   ].join('\n');
   // Head tags (title, description, og:*) hold Korean text from the dictionary: {{ko:key}} is filled from ko.json here, so no Korean sits in editor.html.
   const esc = (v) => v.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');

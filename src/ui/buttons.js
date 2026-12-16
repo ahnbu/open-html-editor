@@ -46,10 +46,22 @@ on('#bAI',async()=>{closePop();const n=H.commentCount();if(!n){setCommentMode(tr
  setCommentMode(false);if(S.lastCopyBig)msg(tt('msg.bigCopy'));$('#dlgCopy').showModal()});
 on('#gUndo',()=>gridUndo(false));on('#gRedo',()=>gridUndo(true));
 on('#bRowAdd',()=>H.rowAdd());on('#bColAdd',()=>H.colAdd());on('#bRowDel',()=>H.rowDel());on('#bColDel',()=>H.colDel());
+// 장 단추의 상태. 발표 중에는 모두 끈다. 강의 발표 파일은 복제를 끄고(원본에 되돌릴 자리가 없다), 삭제 자리를 숨기기·보이기로 쓴다.
+const DEL_ICON=$('#bSDel svg').innerHTML,HIDE_ICON='<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-3 3.8M6.6 6.6A17 17 0 0 0 2.5 12s3.5 7 9.5 7a10 10 0 0 0 4.2-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',SHOW_ICON='<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="3"/>';
+let delMode='del';
+function slideButtons(){const live=!!S.live,course=!!S.course,cur=H.slides()[S.cur];
+ $('#bSPrev').disabled=$('#bSNext').disabled=$('#bSDel').disabled=live;$('#bSDup').disabled=live||course;
+ const mode=!course?'del':(cur&&cur.hasAttribute('data-deck-skip')?'show':'hide');
+ const dup=$('#bSDup'),dupTip=course?'menu.slideDupCourse':'menu.slideDup';
+ if(dup.dataset.tipKey!==dupTip){dup.dataset.tipKey=dupTip;dup.dataset.i18nAttr='title:'+dupTip+';aria-label:'+dupTip;window.HE_LANG.apply(dup.parentElement)}
+ if(mode===delMode)return;delMode=mode;
+ const b=$('#bSDel'),key={del:['menu.slideDel','menu.slideDel','btn.rbSDel'],hide:['menu.slideHideTip','op.slideHide','btn.slideHide'],show:['menu.slideShowTip','op.slideShow','btn.slideShow']}[mode];
+ b.dataset.i18nAttr='title:'+key[0]+';aria-label:'+key[0];b.querySelector(':scope > span[data-i18n]:not(.rl)').dataset.i18n=key[1];b.querySelector(':scope > .rl').dataset.i18n=key[2];
+ b.querySelector('svg').innerHTML={del:DEL_ICON,hide:HIDE_ICON,show:SHOW_ICON}[mode];b.classList.toggle('dg',mode==='del');window.HE_LANG.apply(b.parentElement)}
 // 슬라이드 삭제는 확인 창을 거친다(되돌리기는 Ctrl+Z). 한 장뿐이면 지우지 않는다(delSlide와 같음).
-on('#bSDup',()=>H.dupSlide());on('#bSDel',()=>{const total=H.slides().length;if(total<2)return;$('#delBody').textContent=tt('dlg.delBody',{n:S.cur+1,total});const d=$('#dlgDel');d.returnValue='';d.showModal()});
+on('#bSDup',()=>H.dupSlide());on('#bSDel',()=>{if(S.course){H.toggleHide();return}const total=H.slides().length;if(total<2)return;$('#delBody').textContent=tt('dlg.delBody',{n:S.cur+1,total});const d=$('#dlgDel');d.returnValue='';d.showModal()});
 $('#dlgDel').addEventListener('close',()=>{if($('#dlgDel').returnValue==='go')H.delSlide()});on('#bSPrev',()=>H.moveSlide(-1));on('#bSNext',()=>H.moveSlide(1));
-on('#bSteps',()=>{H.toggleSteps();$('#bSteps').classList.toggle('on',S.stepsOpen);$('#bSteps').setAttribute('aria-pressed',String(!!S.stepsOpen))});
+on('#bSteps',()=>{H.toggleSteps();$('#bSteps').setAttribute('aria-pressed',String(S.stepsOpen))});
 // 글자 정렬: 누를 때마다 바뀌던 한 버튼 대신 ⋯ 메뉴의 세 항목(누른 대로 된다 — 흐름 점검 지적)
 for(const b of document.querySelectorAll('[data-align]'))b.addEventListener('click',()=>H.align(b.dataset.align));
 $('#iColor').addEventListener('input',(e)=>{$('#chip').style.background=e.target.value});$('#iColor').addEventListener('change',(e)=>H.setColor(e.target.value));

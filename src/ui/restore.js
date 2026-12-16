@@ -6,6 +6,23 @@ const bootHandoff = location.hash === '#handoff';
 // editor.html 머리가 첫 화면을 건너뛰게 했는데(html.he-boot) 열 문서가 없으면 첫 화면을 되돌린다
 const bootDone = () => document.documentElement.classList.remove('he-boot');
 (async () => {
+  const course = window.HE_COURSE_DECK;
+  if (course) {
+    let hasDraft = false;
+    try { hasDraft = sessionStorage.getItem('he-draft') === '1'; } catch (e) {}
+    const stored = hasDraft ? await H.draftRead() : null;
+    const draft = stored?.dirty && stored.path === location.pathname ? stored : null;
+    try {
+      await H.openText(draft ? draft.text : course.html, course.name, course.files(), course);
+      if (draft) { S.saveLost = true; state(); }
+    } catch (e) {
+      console.error('course deck', e);
+    } finally {
+      delete window.HE_COURSE_DECK;
+      bootDone();
+    }
+    return;
+  }
   if (bootHandoff) return; // 받는 쪽은 open.js가 맡는다
   if (document.querySelector('meta[name="he-server"]') || S.live) { bootDone(); return; }
   const rec = await H.draftRead();

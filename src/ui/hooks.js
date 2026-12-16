@@ -1,7 +1,8 @@
 // 본체가 부르는 화면 함수(HEUI)
 // 이 파일은 단독 모듈이 아니다. build-single.mjs가 src/ui 조각을 정해진 순서로 한 함수 안에 이어 붙인다(같은 범위를 쓴다).
 window.HEUI={
- onPresent(w){pvOpen(w)},
+ onPresent(w,course){pvOpen(w,course)},
+ onCourseAt(i,step){pvAt=i;pvStage=step;pvRender()},
  onEsc(){setCommentMode(false)},
  beforeSlideOp(){closePop()},
  onComments(id){comments();if(id)openPop(id);H.draftSoon()},
@@ -10,12 +11,15 @@ window.HEUI={
  askConflict(){return new Promise((res)=>{const d=$('#dlgConflict');d.onclose=()=>res(d.returnValue||'no');d.showModal()})},
  // 키트 서버 저장은 장 파일(md)에 반영하는데 md에는 노트 자리가 없다. 적어도 사라지므로 칸을 숨긴다
  onZoomWheel(e){zoomWheelInner(e)},
- onOpen(){closeFind();S.zoom=1;$('#stageWrap').scrollLeft=0;$('#stageWrap').scrollTop=0;$('#notesBar').style.display=$('#bNotes').style.display=S.server?'none':'';$('#fname').value=H.fileName().replace(/\.html?$/i,'');fitName();aiLabels();comments();handoffRow();openedNotice();state();H.draftSoon()},
- onLoaded(){applyView();loadThumbs();state();sync();nAt=-1;noteLoad();if(!H.slides().length)msg(tt('msg.noSlides'),true);else if(!S.doc.querySelector('['+H.ID+']')){msg(tt('msg.saveDisabled'),true);$('#bSave').disabled=true}},
- onSlide(){markThumb();sync();setNeed();noteLoad()},
+ onOpen(){closeFind();S.zoom=1;$('#stageWrap').scrollLeft=0;$('#stageWrap').scrollTop=0;$('#notesBar').style.display=$('#bNotes').style.display=S.server?'none':'';$('#fname').value=H.fileName().replace(/\.html?$/i,'');fitName();aiLabels();comments();handoffRow();openedNotice();state();H.draftSoon();
+  slideButtons();
+ },
+ onLoaded(){applyView();loadThumbs();state();sync();nAt=-1;noteLoad();slideButtons();if(!H.slides().length)msg(tt('msg.noSlides'),true);else if(!S.doc.querySelector('['+H.ID+']')){msg(tt('msg.saveDisabled'),true);$('#bSave').disabled=true}},
+ onSlide(){markThumb();sync();setNeed();noteLoad();slideButtons()},
  onSelect(){setNeed();sync()},
- onChange(){refreshFind();state();refreshThumb();markThumb();sync();noteLoad();H.draftSoon()},
- onSaved(j){S.savedOnce=true;state();H.draftSoon();if(j.file){$('#fname').value=H.fileName().replace(/\.html?$/i,'');fitName()}else msg(tt('msg.savedServer',{n:j.changed||0,backup:j.backup||''}))},
+ onChange(){refreshFind();state();refreshThumb();markThumb();sync();noteLoad();slideButtons();H.draftSoon();H.courseChange()},
+ // 강의 발표 파일은 저장본을 원본 교안에 되돌려 넣어야 발표자료가 바뀐다. 저장할 때마다 알린다.
+ onSaved(j){S.savedOnce=true;state();H.draftSoon();if(j.file){$('#fname').value=H.fileName().replace(/\.html?$/i,'');fitName();if(S.course)msg(tt('msg.downloaded',{file:j.file})+tt('msg.courseSaved'),true)}else msg(tt('msg.savedServer',{n:j.changed||0,backup:j.backup||''}))},
  onOpenKey(){openPick()},
  onPrintKey(){printPdf()},
  onFindKey(){openFind()},

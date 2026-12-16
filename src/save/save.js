@@ -44,9 +44,30 @@ function buildPatched() {
 const depth = (e) => { let n = 0; while (e) { n += 1; e = e.parentElement; } return n; };
 function exportText(doc) {
   const d = doc || buildPatched(); const t = ser(stripDoc(d));
+  if (S.course) return courseText(d);
   return S.bundle ? joinBundle(S.bundle, t) : t;
 }
 api.exportText = () => exportText();
+// 강의 발표 파일: 원래 덱 글자에서 장 자리마다 지금 순서의 장을 넣는다. 안 고친 장은 원문 그대로 둔다.
+// 장 안쪽을 안 고치고 여는 태그만 바뀐 장(숨김 등)은 여는 태그만 바꾼다 — 브라우저가 다시 쓴 글자(SVG 등)를 「글 편집」으로 읽지 않게.
+function courseText(d) {
+  const SECTION = /<section\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/section>/g;
+  const OPEN = /^<section\b(?:[^>"']|"[^"]*"|'[^']*')*>/;
+  const idOf = (s) => (s.match(OPEN)[0].match(/\sdata-slide-id="([^"]+)"/) || [])[1];
+  const inner = (s) => s.replace(OPEN, '').replace(/<\/section>$/, '');
+  const originals = new Map((S.course.html.match(SECTION) || []).filter(idOf).map((s) => [idOf(s), s]));
+  const patches = courseEdits(d);
+  const now = [...d.querySelectorAll('deck-stage > section[data-slide-id]')].map((s) => s.dataset.slideId);
+  const order = now.length === originals.size && now.every((id) => originals.has(id)) ? now : [...originals.keys()];
+  let at = 0;
+  return S.course.html.replace(SECTION, (found) => {
+    if (!idOf(found)) return found;
+    const id = order[at++], patch = patches.get(id), source = originals.get(id);
+    if (!patch) return source;
+    if (inner(patch.html) === inner(S.course.sections.get(id))) return patch.html.match(OPEN)[0] + inner(source) + '</section>';
+    return patch.html;
+  });
+}
 // 장 파일 반영에 쓰는 장별 값. 키트 canvas 장만 해당한다.
 function chapterData(doc) {
   const out = [];
@@ -119,6 +140,12 @@ async function saveLocal(text, ask) {
   if (ask && window.showSaveFilePicker) {
     try { S.handle = await window.showSaveFilePicker({ suggestedName: fileName(), types: [{ description: 'HTML', accept: { 'text/html': ['.html', '.htm'] } }] }); S.saveName = S.handle.name.replace(/\.html?$/i, ''); }
     catch (e) { if (e.name === 'AbortError') { ui().onSaveFailed(T('msg.saveCanceled')); return { canceled: true }; } S.handle = null; }
+    if (S.course && S.handle?.name === S.name) {
+      S.handle = null;
+      S.saveName = '';
+      ui().onSaveFailed(T('msg.saveCanceled'));
+      return { canceled: true };
+    }
   }
   if (S.handle) {
     // ③e 덮어쓰기 보호: 이 파일에 마지막으로 쓴 뒤 디스크의 파일이 바뀌었으면(AI가 고친 경우 등) 덮어쓰기 전에 묻는다

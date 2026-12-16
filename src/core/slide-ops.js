@@ -46,12 +46,21 @@ function shownMarks(src, sibs) {
   if (st == null) live.removeAttribute('style'); else live.setAttribute('style', st); if (S.mo) S.mo.takeRecords();
   return marks;
 }
-const dupSlide = () => docOp(T('op.slideDup'), (d, l, i) => {
+// 강의 발표 파일은 저장본을 원본 교안에 되돌려 넣는다. 새 장은 되돌릴 자리가 없어 복제하지 않고, 지우는 대신 숨긴다. 순서는 옮길 수 있다.
+const dupSlide = () => { if (S.course) return; return docOp(T('op.slideDup'), (d, l, i) => {
   const c = l[i].cloneNode(true); c.querySelectorAll(`[${ID}]`).forEach((e) => e.removeAttribute(ID)); c.removeAttribute(ID);
   c.classList.remove(...shownMarks(l[i], l)); if (c.id) c.id = c.id + '-copy' + (S.nextId++);
   l[i].after(c); return i + 1;
-});
-const delSlide = () => { if (slides().length < 2) return; return docOp(T('op.slideDel'), (d, l, i) => { l[i].remove(); return Math.max(0, i - (i === l.length - 1 ? 1 : 0)); }); };
+}); };
+const delSlide = () => { if (S.course || slides().length < 2) return; return docOp(T('op.slideDel'), (d, l, i) => { l[i].remove(); return Math.max(0, i - (i === l.length - 1 ? 1 : 0)); }); };
+// 숨기기: 덱의 「건너뛰기」 표시(data-deck-skip)를 달고 뗀다. 장은 그대로 남는다.
+function toggleHide() {
+  if (S.live || isDoc()) return;
+  finishText();
+  const s = slides()[S.cur]; if (!s) return;
+  const off = s.hasAttribute('data-deck-skip');
+  op(T(off ? 'op.slideShow' : 'op.slideHide'), () => { if (off) s.removeAttribute('data-deck-skip'); else s.setAttribute('data-deck-skip', ''); }, [s]);
+}
 const moveSlide = (dir) => docOp(dir < 0 ? T('op.slidePrev') : T('op.slideNext'), (d, l, i) => {
   const j = i + dir; if (j < 0 || j >= l.length) return i;
   if (dir < 0) l[j].before(l[i]); else l[j].after(l[i]); return j;
