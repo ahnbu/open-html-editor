@@ -12,11 +12,12 @@ function toCanvas(r){const {ox,oy,z}=stageOrigin();return {left:ox+r.left*z,top:
 // 덧씌움은 #canvas 전체를 덮으므로, 무대 칸(#stageWrap)의 보이는 영역 밖(노트 칸·회색 여백)에 그려진 것은 잘라 낸다
 function clipOverlay(o){const w=$('#stageWrap'),c=$('#canvas').getBoundingClientRect(),r=w.getBoundingClientRect();const t=r.top-c.top+w.clientTop,l=r.left-c.left+w.clientLeft;o.style.clipPath=`inset(${Math.max(0,t)}px ${Math.max(0,c.width-(l+w.clientWidth))}px ${Math.max(0,c.height-(t+w.clientHeight))}px ${Math.max(0,l)}px)`}
 function sync(){const o=$('#overlay');o.innerHTML='';if(!S.doc)return;clipOverlay(o);drawPins(o);
+ if(cropSession?.image.isConnected){drawCrop(o);return}
  // 범위 선택 중인 사각형(본체 input.js의 S.marq, 무대 안 좌표)
  if(S.marq){const r=toCanvas(S.marq),m=document.createElement('div');m.className='marq';m.style.cssText=`left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;o.appendChild(m)}
  if(!S.sel.length)return;
  S.sel.forEach((e,idx)=>{if(!e.isConnected)return;const r=toCanvas(H.visRect(e));const b=document.createElement('div');b.className='box';b.style.cssText=`left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;o.appendChild(b);
-  if(idx===0&&S.sel.length===1){if(!S.editing){const tag=document.createElement('div');tag.className='tag';const img=e.tagName==='IMG';tag.textContent=tt(img?'tag.image':'tag.text');const top=r.top-28;tag.style.cssText=`left:${r.left}px;top:${top<2?r.bottom+6:top}px`;o.appendChild(tag);
+  if(idx===0&&S.sel.length===1){if(!S.editing){const tag=document.createElement('div');tag.className='tag';const img=e.tagName==='IMG',shape=e.dataset.shape;tag.textContent=tt(img?'tag.image':shape?(['arrow','line'].includes(shape)?'ui.shapeMove':'ui.shapeText'):'tag.text');const top=r.top-28;tag.style.cssText=`left:${r.left}px;top:${top<2?r.bottom+6:top}px`;o.appendChild(tag);
     if(!e.closest('td,th'))for(const [n,x,y] of [['nw',0,0],['ne',1,0],['sw',0,1],['se',1,1],['e',1,.5]]){const h=document.createElement('div');h.className='hd';/* 손잡이는 요소 바깥에 둔다. 얇은 글자 줄의 클릭을 막지 않게 한다. */h.style.left=Math.max(0,Math.min(o.clientWidth-12,r.left+r.width*x+(x===1?2:-12)))+'px';h.style.top=Math.max(0,Math.min(o.clientHeight-12,r.top+r.height*y+(y===0?-12:y===1?2:-5)))+'px';h.style.cursor=n+'-resize';h.dataset.h=n;o.appendChild(h)}}}});}
 // 크기 손잡이: 손잡이는 바깥 화면에서 끌므로 이동량을 「배율 × 덱 내부 배율」로 나눠 문서 안 거리로 바꾼다.
 // 시작 폭·높이와 위치 고정 계산은 무대 안 좌표(요소의 보이는 위치 H.visRect, slides.js)와 덱 내부 배율(rz.s)로만 한다.
@@ -25,3 +26,78 @@ addEventListener('pointermove',(e)=>{if(!rz)return;const dx=(e.clientX-rz.x)/rz.
  if(rz.el.tagName==='IMG'&&rz.n.length===2){h=w/rz.ratio;if(rz.n.includes('n'))my=rz.h-h}
  H.resizeTo(rz.el,Math.max(8,w),rz.n==='e'?null:Math.max(8,h),mx-rz.lx,my-rz.ly);rz.lx=mx;rz.ly=my;if(!/[nw]/.test(rz.n)){const q=H.visRect(rz.el),ax=(rz.l-q.left)/rz.s,ay=(rz.t-q.top)/rz.s;if(Math.abs(ax)>.5||Math.abs(ay)>.5)H.moveBy([rz.el],ax,ay);}sync();});
 addEventListener('pointerup',()=>{if(!rz)return;const el=rz.el;rz=null;$('#overlay').style.pointerEvents='';H.end(tt('op.resize'),[el]);sync();});
+
+let cropSession=null,cropDrag=null;
+function startCrop(image){
+ if(cropSession)endCrop(true);
+ cropSession={image,insets:H.cropInsets(image)};$('#bCrop').setAttribute('aria-pressed','true');sync();
+}
+function endCrop(save){
+ if(!cropSession)return;
+ const {image,insets}=cropSession;cropSession=cropDrag=null;
+ $('#bCrop').setAttribute('aria-pressed','false');
+ if(save&&image.isConnected)H.cropPicture(image,insets);
+ sync();
+}
+function cropKey(event){
+ if(!cropSession||!['Escape','Enter'].includes(event.key))return false;
+ event.preventDefault();event.stopPropagation();endCrop(event.key==='Enter');return true;
+}
+addEventListener('keydown',cropKey,true);
+addEventListener('pointerdown',event=>{
+ if(cropSession&&!event.target.closest('[data-crop-edge],#bCrop'))endCrop(true);
+},true);
+function drawCrop(overlay){
+ const r=toCanvas(cropSession.image.getBoundingClientRect()),[t,e,b,l]=cropSession.insets;
+ const left=r.left+r.width*l/100,right=r.right-r.width*e/100,top=r.top+r.height*t/100,bottom=r.bottom-r.height*b/100;
+ const border=document.createElement('div');border.className='crop-border';
+ border.style.cssText=`left:${left}px;top:${top}px;width:${right-left}px;height:${bottom-top}px`;overlay.append(border);
+ for(const [edge,x,y] of [['nw',left,top],['n',(left+right)/2,top],['ne',right,top],['e',right,(top+bottom)/2],
+  ['se',right,bottom],['s',(left+right)/2,bottom],['sw',left,bottom],['w',left,(top+bottom)/2]]){
+  const grip=document.createElement('div');grip.className='crop-grip';grip.dataset.cropEdge=edge;
+  grip.style.cssText=`left:${x}px;top:${y}px;cursor:${edge}-resize`;overlay.append(grip);
+ }
+}
+$('#overlay').addEventListener('pointerdown',event=>{
+ const edge=event.target.dataset.cropEdge;if(!cropSession||!edge)return;
+ event.preventDefault();event.stopPropagation();
+ const box=toCanvas(cropSession.image.getBoundingClientRect());
+ cropDrag={id:event.pointerId,edge,x:event.clientX,y:event.clientY,box,base:cropSession.insets.slice()};
+ $('#overlay').setPointerCapture(event.pointerId);
+});
+addEventListener('pointermove',event=>{
+ if(!cropDrag||event.pointerId!==cropDrag.id)return;
+ const d=cropDrag;const [t,r,b,l]=d.base;
+ const x=(event.clientX-d.x)*100/d.box.width,y=(event.clientY-d.y)*100/d.box.height;
+ const clamp=(v,max)=>Math.round(Math.max(0,Math.min(v,max))*10)/10;
+ cropSession.insets=[d.edge.includes('n')?clamp(t+y,98-b):t,d.edge.includes('e')?clamp(r-x,98-l):r,
+  d.edge.includes('s')?clamp(b-y,98-t):b,d.edge.includes('w')?clamp(l+x,98-r):l];
+ sync();
+});
+for(const name of ['pointerup','pointercancel'])addEventListener(name,event=>{if(cropDrag?.id===event.pointerId)cropDrag=null});
+
+// 무대 바깥에서 틀 안으로 끌 때도 안쪽 범위 선택과 같은 좌표·선택 규칙을 사용한다.
+const marginStage = $('#stageWrap');
+let marginSelect = null;
+function marginPoint(event) {
+ const f=$('#stage').getBoundingClientRect(),z=stageFactor();
+ return [(event.clientX-f.left)/z,(event.clientY-f.top)/z];
+}
+marginStage.addEventListener('pointerdown',event=>{
+ if(event.target!==marginStage||event.button!==0||!S.doc||S.mode==='view'||S.mode==='comment'||H.isDoc())return;
+ H.finishText();const previous=event.shiftKey?S.sel.slice():[];
+ marginSelect={id:event.pointerId,start:marginPoint(event),previous,x:event.clientX,y:event.clientY};
+ marginStage.setPointerCapture(event.pointerId);
+});
+marginStage.addEventListener('pointermove',event=>{
+ if(!marginSelect||event.pointerId!==marginSelect.id)return;
+ if(!S.marq&&Math.abs(event.clientX-marginSelect.x)+Math.abs(event.clientY-marginSelect.y)<4)return;
+ S.marq=H.boxOf(...marginSelect.start,...marginPoint(event));sync();
+});
+for(const name of ['pointerup','pointercancel'])marginStage.addEventListener(name,event=>{
+ if(!marginSelect||event.pointerId!==marginSelect.id)return;
+ const r=S.marq,previous=marginSelect.previous;
+ marginSelect=null;S.marq=null;
+ if(name==='pointerup')H.setSel(r?[...new Set([...previous,...H.inBox(r)])]:previous);
+ else sync();
+});

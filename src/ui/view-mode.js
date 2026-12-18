@@ -8,7 +8,9 @@ function applyView(){const v=H.viewKind();document.body.classList.toggle('doc-mo
 const ZMIN=0.25,ZMAX=3,ZSTEP=0.1;
 function stageZoom(){return S.zoom||1}
 function fitStage(){const st=$('#stage'),wrap=$('#stageWrap'),r=S.stageRatio,z=stageZoom();st.style.width='';st.style.height='';st.style.flex='';st.style.alignSelf='';st.style.zoom='';if(!S.doc)return;
- const avail=wrap.getBoundingClientRect();let w=avail.width,h=avail.height;if(r){h=w/r;if(h>avail.height){h=avail.height;w=h*r}}
+ const avail=wrap.getBoundingClientRect();let w=avail.width,h=avail.height;
+ if(r&&!H.isDoc()){w=Math.max(1,w-48);h=Math.max(1,h-48)}
+ if(r&&w/r<h)h=w/r;else if(r)w=h*r;
  // deck-stage는 비율이 1px만 어긋나도 남는 자리를 검은 선으로 칠한다. 가로·세로가 모두 정수로 딱 맞는 크기(16:9면 16·9의 배수)로 줄인다.
  if(r&&S.doc.querySelector('deck-stage')){for(let q=1;q<=64;q+=1){const p=r*q;if(Math.abs(p-Math.round(p))<1e-6){const n=Math.floor(Math.min(w/Math.round(p),h/q)+1e-6);if(n){w=n*Math.round(p);h=n*q}break}}}
  // 문서(구역·쪽)는 틀이 아니라 문서 안쪽에 배율을 준다(계획 _docs/20261110_01 8번): 틀 안 스크롤막대가 배율을 타지 않고, 축소하면 문서가 더 많이 보인다.

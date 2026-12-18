@@ -28,9 +28,47 @@ function setNeed(){const e=S.sel[0];const has={el:!!e,many:S.sel.length>1,img:!!
 function syncMini(){}
 // 펼친 메뉴(계획 _docs/20261105_06): 처음 열면 펼친 메뉴(#ribbon), 「메뉴 접기」를 누르면 한 줄 막대(#bar).
 // 같은 버튼 요소를 리본 칸과 원래 자리(주석 표시) 사이로 옮긴다 — 복제하지 않으므로 id·동작·꺼짐 상태가 하나로 유지된다.
-const RB={edit:['#bUndo','#bRedo','#bFind'],insert:['#bText','#bImgAdd'],text:['#bBold',()=>$('#bColor').parentElement,'#bSize','#alignWrap'],
- object:['#bDup',()=>$('#mArr').parentElement,'#bImg',()=>$('#mTbl').parentElement,'#bDel'],slide:['#bSDup','#bSPrev','#bSNext','#bSDel'],
- review:['#bComment','#bAI'],view:['#bNotes','#bSteps','#bGrid','#bView'],align:['#bAlignL','#bAlignC','#bAlignR']};
+const toolsHost=$('#moreMenu');
+const menuTools=[];
+const TOOL_ICONS={
+ fill:'<path d="M4 13 11 6l8 7-7 7zM4 22h16"/>',
+ shape:'<rect x="3" y="4" width="11" height="9"/><circle cx="16" cy="16" r="5"/>',
+ crop:'<path d="M6 2v16h16M2 6h16v16"/>', clear:'<path d="M6 2v16h16M2 6h16v16M3 3l18 18"/>',
+ ratio:'<path d="M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5"/>',
+ border:'<rect x="4" y="4" width="16" height="16"/>', weight:'<path d="M4 6h16m-16 6h16m-16 6h16"/>',
+ down:'<path d="m6 9 6 6 6-6"/>',
+};
+function toolButton(id,key,icon,host=toolsHost){
+ const b=document.createElement('button');b.type='button';b.id=id;
+ b.dataset.i18nAttr='title:'+key+';aria-label:'+key;
+ b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+TOOL_ICONS[icon]+'</svg><span class="rl" data-i18n="'+key+'"></span>';
+ host.append(b);menuTools.push(b);return b;
+}
+function toolMenu(id,key,icon,host=toolsHost){
+ const wrap=document.createElement('div');wrap.className='menuwrap';host.append(wrap);
+ const button=toolButton(id,key,icon,wrap),menu=document.createElement('div');
+ menu.id=id+'Menu';menu.className='menu';button.dataset.menu=menu.id;button.setAttribute('aria-haspopup','true');
+ wrap.append(menu);return menu;
+}
+function toolGroup(slot,key){
+ const group=document.createElement('div');group.className='rg contextual';group.hidden=true;
+ group.innerHTML='<div class="ri" data-slot="'+slot+'"></div><div class="rn" data-i18n="'+key+'"></div>';
+ $('#ribbon [data-slot=edit]').parentElement.after(group);
+}
+toolGroup('picture','ui.pictureFormat');toolGroup('shape','ui.shapeFormat');
+const fillMenu=toolMenu('bFill','ui.fill','fill'),shapeMenu=toolMenu('bShape','ui.shape','shape');
+const bViewStart=toolMenu('bViewStart','ui.startAt','down');
+toolButton('bCrop','ui.crop','crop');toolButton('bUncrop','ui.uncrop','clear');toolButton('bRatio','ui.pictureRatio','ratio');
+const shapeFill=toolMenu('bShapeFill','ui.fill','fill');
+const shapeColor=toolMenu('bShapeColor','ui.borderColor','border');
+const shapeWidth=toolMenu('bShapeWidth','ui.borderWidth','weight');
+window.HE_LANG.apply($('#title'));window.HE_LANG.apply($('#ribbon'));
+const RB={edit:['#bUndo','#bRedo','#bFind'],insert:['#bText','#bImgAdd',()=>$('#bShape').parentElement],
+ text:['#bBold',()=>$('#bColor').parentElement,()=>$('#bFill').parentElement,'#bSize','#alignWrap'],
+ picture:['#bCrop','#bUncrop','#bImg','#bRatio'],
+ shape:[()=>$('#bShapeFill').parentElement,()=>$('#bShapeColor').parentElement,()=>$('#bShapeWidth').parentElement],
+ object:['#bDup',()=>$('#mArr').parentElement,()=>$('#mTbl').parentElement,'#bDel'],slide:['#bSDup','#bSDel'],
+ review:['#bComment','#bAI'],view:['#bNotes','#bSteps','#bGrid','#bView',()=>$('#bViewStart').parentElement],align:['#bAlignL','#bAlignC','#bAlignR']};
 // AI용 복사·발표 보기는 이름이 상황에 따라 바뀐다(로컬 「AI 반영」, 발표 창 「돌아가기」). 숨은 이름표(#aiLabel·#viewLabel)를 한 줄 글자로 옮겨 리본 이름으로 쓴다.
 for(const id of ['aiLabel','viewLabel']){const src=document.getElementById(id),r=document.createElement('span');r.className='rl';src.parentElement.appendChild(r);
  const copy=()=>{r.textContent=src.innerHTML.replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').trim()};copy();new MutationObserver(copy).observe(src,{childList:true,characterData:true,subtree:true})}
@@ -42,6 +80,11 @@ function foldLabel(){const open=rbOpen(),b=$('#bFold'),n=tt(open?'menu.foldMenu'
 function setRibbon(open,save){
  document.querySelectorAll('.menu.open').forEach((x)=>x.classList.remove('open'));
  for(const m of rbMoves){if(open)rbSlot(m.slot).appendChild(m.el);else m.ph.parentNode.insertBefore(m.el,m.ph)}
+ for(const button of menuTools){
+  button.classList.toggle('ib',open);
+  button.classList.toggle('mi',!open);
+  if(button.dataset.menu)document.getElementById(button.dataset.menu).classList.toggle('inl',!open);
+ }
  document.body.classList.toggle('rb-open',open);$('#ribbon').hidden=!open;foldLabel();if(typeof placeRibbonMenus==='function')placeRibbonMenus();
  if(save){try{localStorage.setItem('he-menu',open?'open':'folded')}catch(e){}}
  // 무대 높이가 바뀌므로 장 크기·목록 표시를 다시 맞춘다(왼쪽 목록 접기와 같은 방식)
@@ -51,7 +94,7 @@ $('#bFold').addEventListener('click',()=>setRibbon(!rbOpen(),true));
 window.HE_LANG.onChange(foldLabel);
 // 리본 안 메뉴는 화면 기준(fixed)으로 띄운다 — 리본의 가로 스크롤 영역에 잘리지 않고, 화면 오른쪽·아래로 넘치지 않게 자리를 당긴다
 // 접어서 막대·⋯ 메뉴로 돌아간 메뉴는 원래 배치(CSS)로 되돌린다
-function placeRibbonMenus(){['colorMenu','alignMenu','arrMenu','tblMenu'].map((id)=>document.getElementById(id)).forEach((m)=>{if(!m.classList.contains('open')||!m.closest('#ribbon')){m.style.position=m.style.left=m.style.top='';return}
+function placeRibbonMenus(){['colorMenu','alignMenu','arrMenu','tblMenu','bFillMenu','bShapeMenu','bShapeFillMenu','bShapeColorMenu','bShapeWidthMenu','bViewStartMenu'].map((id)=>document.getElementById(id)).forEach((m)=>{if(!m.classList.contains('open')||!m.closest('#ribbon')){m.style.position=m.style.left=m.style.top='';return}
  const op=document.querySelector('[data-menu="'+m.id+'"]');if(!op)return;const r=op.getBoundingClientRect();m.style.position='fixed';m.style.left='0px';m.style.top='0px';
  const w=m.offsetWidth,h=m.offsetHeight;let x=r.left,y=r.bottom+4;if(x+w>innerWidth-8)x=Math.max(8,innerWidth-8-w);if(y+h>innerHeight-8)y=Math.max(8,innerHeight-8-h);m.style.left=Math.round(x)+'px';m.style.top=Math.round(y)+'px'})}
 new MutationObserver(placeRibbonMenus).observe($('#ribbon'),{subtree:true,attributes:true,attributeFilter:['class']});

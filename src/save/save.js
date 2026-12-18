@@ -2,9 +2,9 @@
 // 이 파일은 단독 모듈이 아니다. build-single.mjs가 src/core·src/save 조각을 정해진 순서로 한 함수 안에 이어 붙인다(같은 범위를 쓴다).
 // ---------- 저장 ----------
 function clean(html) { return unblob(html).replace(/ data-he(?:-new|-sel)?="[^"]*"/g, '').replace(/ contenteditable="[^"]*"/g, ''); }
-function buildPatched() {
+function buildPatched(source, out) {
   finishText();
-  const out = parse(ser(S.orig));
+  out ??= parse(source ?? ser(S.orig));
   const live = (id) => S.doc.querySelector(`[${ID}="${id}"]`), oOf = (id) => out.querySelector(`[${ID}="${id}"]`);
   // 1 스타일: 고친 속성만
   for (const [id, props] of S.styleTouched) {
@@ -43,30 +43,83 @@ function buildPatched() {
 }
 const depth = (e) => { let n = 0; while (e) { n += 1; e = e.parentElement; } return n; };
 function exportText(doc) {
-  const d = doc || buildPatched(); const t = ser(stripDoc(d));
+  if (S.course && !doc) return courseText(S.orig, currentCoursePatches());
+  const d = stripDoc(doc || buildPatched());
   if (S.course) return courseText(d);
+  const t = ser(d);
   return S.bundle ? joinBundle(S.bundle, t) : t;
 }
 api.exportText = () => exportText();
+function currentCoursePatches() {
+  finishText();
+  if (S.course.patchCache) return S.course.patchCache;
+  const initial = S.course.openPatches;
+  if (!initial) return (S.course.patchCache = courseEdits(stripDoc(buildPatched())));
+  const ids = new Set([...S.touched.keys(), ...S.styleTouched.keys()]);
+  if (!ids.size) return initial;
+  const sections = new Set();
+  for (const id of ids) {
+    const selector = `[${ID}="${id}"]`;
+    const node = S.orig.querySelector(selector);
+    const section = node?.closest('deck-stage > section[data-slide-id]');
+    if (section) sections.add(section);
+  }
+  const out = parse('<deck-stage>' + [...sections].map(s => s.outerHTML).join('') + '</deck-stage>');
+  buildPatched(null, out);
+  const changed = courseEdits(stripDoc(out)), result = new Map(initial);
+  for (const section of sections) {
+    const id = section.dataset.slideId;
+    if (changed.has(id)) result.set(id, changed.get(id));
+    else result.delete(id);
+  }
+  S.course.patchCache = result;
+  return result;
+}
 // 강의 발표 파일: 원래 덱 글자에서 장 자리마다 지금 순서의 장을 넣는다. 안 고친 장은 원문 그대로 둔다.
 // 장 안쪽을 안 고치고 여는 태그만 바뀐 장(숨김 등)은 여는 태그만 바꾼다 — 브라우저가 다시 쓴 글자(SVG 등)를 「글 편집」으로 읽지 않게.
-function courseText(d) {
+function courseSource(html) {
   const SECTION = /<section\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/section>/g;
-  const OPEN = /^<section\b(?:[^>"']|"[^"]*"|'[^']*')*>/;
-  const idOf = (s) => (s.match(OPEN)[0].match(/\sdata-slide-id="([^"]+)"/) || [])[1];
-  const inner = (s) => s.replace(OPEN, '').replace(/<\/section>$/, '');
-  const originals = new Map((S.course.html.match(SECTION) || []).filter(idOf).map((s) => [idOf(s), s]));
-  const patches = courseEdits(d);
-  const now = [...d.querySelectorAll('deck-stage > section[data-slide-id]')].map((s) => s.dataset.slideId);
-  const order = now.length === originals.size && now.every((id) => originals.has(id)) ? now : [...originals.keys()];
-  let at = 0;
-  return S.course.html.replace(SECTION, (found) => {
-    if (!idOf(found)) return found;
-    const id = order[at++], patch = patches.get(id), source = originals.get(id);
-    if (!patch) return source;
-    if (inner(patch.html) === inner(S.course.sections.get(id))) return patch.html.match(OPEN)[0] + inner(source) + '</section>';
-    return patch.html;
-  });
+  const parts = [], originals = new Map();
+  let start = 0;
+  for (const match of html.matchAll(SECTION)) {
+    const id = match[0].match(COURSE_OPEN)?.[0].match(/\sdata-slide-id="([^"]+)"/)?.[1];
+    if (!id) continue;
+    parts.push(html.slice(start, match.index));
+    start = match.index + match[0].length;
+    originals.set(id, match[0]);
+  }
+  parts.push(html.slice(start));
+  return { parts, originals, hasComments: /id="he-comments"/i.test(html) };
+}
+const COURSE_OPEN = /^<section\b(?:[^>"']|"[^"]*"|'[^']*')*>/;
+function courseText(d, patches = courseEdits(d), comments = false) {
+  return courseTextParts(d, patches, comments).join('');
+}
+function courseTextParts(d, patches, comments) {
+  const { parts, originals, hasComments } = S.course.source;
+  const inner = (s) => s.replace(COURSE_OPEN, '').replace(/<\/section>$/, '');
+  const slides = [...d.querySelectorAll('deck-stage > section[data-slide-id]')];
+  const now = slides.map(s=>s.dataset.slideId), seen = new Set(now);
+  const order = seen.size === now.length
+    && slides.every(slide=>originals.has(slide.dataset.slideId)||(NEW_SLIDE.test(slide.dataset.slideId)&&slide.dataset.oheNewSlide==='1'))
+    ? now : [...originals.keys()];
+  const layout = d.getElementById(SECTION_LAYOUT);
+  const layoutPattern = /<script\b[^>]*\bid="he-section-layout"[^>]*>[\s\S]*?<\/script>/g;
+  const output = [parts[0].replace(layoutPattern,'')];
+  let originalIndex=0;
+  for (const id of order) {
+    const patch=patches.get(id),source=originals.get(id);
+    if(!source){if(patch)output.push(patch.html);continue}
+    output.push(!patch ? source : inner(patch.html) === inner(S.course.sections.get(id))
+      ? patch.html.match(COURSE_OPEN)[0] + inner(source) + '</section>' : patch.html);
+    originalIndex++;
+    if(originalIndex<originals.size)output.push(parts[originalIndex].replace(layoutPattern,''));
+  }
+  for(let i=originalIndex+1;i<originals.size;i++)output.push(parts[i].replace(layoutPattern,''));
+  let tail=parts.at(-1).replace(layoutPattern,'');
+  if(layout)tail=tail.replace(/<\/body>(?![\s\S]*<\/body>)/i,()=>layout.outerHTML+'</body>');
+  output.push(comments && !hasComments ? withComments(tail) : tail);
+  return comments && hasComments ? [withComments(output.join(''))] : output;
 }
 // 장 파일 반영에 쓰는 장별 값. 키트 canvas 장만 해당한다.
 function chapterData(doc) {

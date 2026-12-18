@@ -57,18 +57,35 @@ function applyRecs(recs, reverse) {
 }
 // MutationRecord는 읽기 전용이라 값을 옮겨 담아 쓴다.
 const plainRecs = (recs) => recs.map((r) => ({ type: r.type, target: r.target, attributeName: r.attributeName, oldValue: r.oldValue, addedNodes: [...r.addedNodes], removedNodes: [...r.removedNodes], nextSibling: r.nextSibling, _new: null }));
-const endRaw = end;
+async function replayOrder(e, reverse) {
+  const { anchor, after } = reverse ? e.backward : e.forward;
+  const finish = orderSlides(e.id, anchor, after, e.active);
+  if (!finish) return false;
+  S.dirty += reverse ? -1 : 1;
+  await Promise.resolve();
+  finish(); return true;
+}
 async function undo() {
+  while (S.rendering) await S.rendering;
   finishText();
   const e = S.undo.pop(); if (!e) return;
-  if (e.type === 'doc') { ui().beforeSlideOp(); const ids = slideIds(); S.redo.push({ type: 'doc', text: ser(S.orig), index: S.cur, label: e.label }); S.orig = parse(e.text); await render(e.index); followComments(ids); }
+  if (e.type === 'order') {
+    (await replayOrder(e, true) ? S.redo : S.undo).push(e);
+    return;
+  }
+  if (e.type === 'doc') { ui().beforeSlideOp(); const ids = slideIds(); S.redo.push({ type: 'doc', text: ser(S.orig), index: S.cur, label: e.label }); S.orig = parse(e.text); if (S.course) S.course.openPatches = null; await render(e.index); followComments(ids); }
   else { const p = e.plain || (e.plain = plainRecs(e.recs)); applyRecs(p, true); S.redo.push(e); }
   S.dirty -= 1; ui().onChange(T('msg.undone', { label: e.label }));
 }
 async function redo() {
+  while (S.rendering) await S.rendering;
   finishText();
   const e = S.redo.pop(); if (!e) return;
-  if (e.type === 'doc') { ui().beforeSlideOp(); const ids = slideIds(); S.undo.push({ type: 'doc', text: ser(S.orig), index: S.cur, label: e.label }); S.orig = parse(e.text); await render(e.index); followComments(ids); }
+  if (e.type === 'order') {
+    (await replayOrder(e, false) ? S.undo : S.redo).push(e);
+    return;
+  }
+  if (e.type === 'doc') { ui().beforeSlideOp(); const ids = slideIds(); S.undo.push({ type: 'doc', text: ser(S.orig), index: S.cur, label: e.label }); S.orig = parse(e.text); if (S.course) S.course.openPatches = null; await render(e.index); followComments(ids); }
   else { applyRecs(e.plain, false); S.undo.push(e); }
   S.dirty += 1; ui().onChange(T('msg.redone', { label: e.label }));
 }

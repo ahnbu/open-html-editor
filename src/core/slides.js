@@ -59,7 +59,13 @@ const sectionOf = (el) => { const l = slides(); return l.find((s) => s.contains(
 // 문단 끝줄이 쪽 밖 보이지 않는 다음 단으로 밀린다. 이때 getBoundingClientRect는 두 조각을 함께 감싸 선택 상자가 쪽 밖까지 커진다.
 // 조각이 둘 이상이면 보이는 범위 안 조각만 합친다 — 범위는 가장 가까운 다단 칸(넘친 단은 그 칸 밖에 놓인다), 없으면 넘침을 감추는 조상, 없으면 그 장·쪽. 조각이 하나면 그대로다.
 function visRect(el) {
-  const r = el.getBoundingClientRect(); if (!el.getClientRects) return r;
+  const r = el.getBoundingClientRect();
+  if (el.tagName === 'IMG') {
+    const [t, rgt, b, l] = cropInsets(el);
+    if (t || rgt || b || l) return boxOf(r.left + r.width*l/100, r.top + r.height*t/100,
+      r.right - r.width*rgt/100, r.bottom - r.height*b/100);
+  }
+  if (!el.getClientRects) return r;
   const parts = [...el.getClientRects()]; if (parts.length < 2) return r;
   const unit = sectionOf(el); let col = null, hid = null;
   for (let a = el.parentElement; a && a !== S.doc.body && a !== S.doc.documentElement; a = a.parentElement) {

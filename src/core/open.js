@@ -2,6 +2,7 @@
 // 이 파일은 단독 모듈이 아니다. build-single.mjs가 src/core·src/save 조각을 정해진 순서로 한 함수 안에 이어 붙인다(같은 범위를 쓴다).
 // ---------- 덱 띄우기 ----------
 async function openText(text, name, files, course = null) {
+  buildRequest.close();
   if (S.course) api.courseEnd();
   S.courseChanged = false;
   // 받는 분 블록은 편집 대상에서 뺀다(편집 화면에 버튼이 안 보인다). 공유 토글은 새 파일·다른 파일·받은 문서 모두 켠 채 시작한다(계획 _docs/20261105_04 3a-1).
@@ -22,9 +23,15 @@ async function openText(text, name, files, course = null) {
   S.orig = parse(S.bundle ? S.bundle.template : text);
   S.course = course && {
     html: course.html,
+    source: courseSource(course.html),
     sections: new Map([...parse(course.html).querySelectorAll('deck-stage > section[data-slide-id]')]
       .map(section => [section.dataset.slideId, section.outerHTML])),
+    predictOrder: course.predictOrder,
   };
+  if (S.course) {
+    S.course.openPatches = text === course.html ? new Map() : courseEdits(S.orig);
+    try { S.course.orderModel = JSON.parse(S.orig.getElementById('ohe-base-snapshot')?.textContent || 'null')?.orderModel; } catch {}
+  }
   addIds(S.orig);
   await render(0);
   document.body.classList.add('loaded'); document.dispatchEvent(new Event('he-loaded'));

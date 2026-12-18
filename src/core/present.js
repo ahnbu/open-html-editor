@@ -6,10 +6,19 @@ function markUnits(d) {
   const found = slides().map((s) => { const id = s.getAttribute(ID); return id && d.querySelector(`[${ID}="${id}"]`); });
   if (found.every(Boolean)) found.forEach((e) => e.setAttribute('data-he-unit', ''));
 }
-function presentView() {
-  if (S.course) { presentCourse(); return; }
+function presentationStart(from = S.cur) {
+  const visible = slides().flatMap((slide, i) => slide.hasAttribute('data-deck-skip') ? [] : [i]);
+  return visible.find((i) => i >= from) ?? visible.at(-1) ?? -1;
+}
+api.presentationStart = presentationStart;
+function presentView(from = S.cur) {
+  const index = presentationStart(from);
+  if (index < 0) return;
+  if (S.course) { presentCourse(index); return; }
   const d = buildPatched(); markUnits(d); stripDoc(d); rewriteView(d); const t = ser(d);
-  const html = (S.bundle ? joinBundle(S.bundle, t) : t).replace(/<\/body>(?![\s\S]*<\/body>)/i, PRESENT_KIT + '</body>');
+  const html = (S.bundle ? joinBundle(S.bundle, t) : t)
+    .replace(/<\/head>/i, '<style id="he-start-cover">body{opacity:0!important}</style></head>')
+    .replace(/<\/body>(?![\s\S]*<\/body>)/i, PRESENT_KIT + PRESENT_NAV.replace('__HE_START__', String(index)) + '</body>');
   const u = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   // 탭이 아니라 화면 크기의 새 창으로 연다. 바깥 화면(프로젝터·보조 모니터)이 있고 화면 배치 권한을 받았으면
   // 그 화면에 전체 화면 창으로 바로 띄운다(크롬의 fullscreen 팝업. 지원하지 않으면 그 화면에 꽉 찬 창).
@@ -21,7 +30,7 @@ function presentView() {
   if (!w) { window.open(u, '_blank'); return; }
   try { w.focus(); } catch (e) { /* 창이 막힘 */ }
   // 이 편집기 창은 발표자 창이 된다. 새 창을 하나 더 열면 크롬이 막으므로(한 번 누름에 창 하나) 따로 띄우지 않는다.
-  ui().onPresent(w);
+  ui().onPresent(w, false, index);
   // 바깥 화면이 붙어 있는데 아직 권한을 받지 않았다: 창은 이미 열었으니(팝업 차단을 피하려고 먼저 연다)
   // 권한을 물은 뒤 그 창을 바깥 화면으로 옮긴다. 다음부터는 처음부터 바깥 화면에 뜬다.
   if (!ts && screen.isExtended && 'getScreenDetails' in window) {
@@ -54,7 +63,8 @@ let courseSession = null;
 function courseEdits(doc) {
   return new Map([...doc.querySelectorAll('deck-stage > section[data-slide-id]')]
     .map(section => [section.dataset.slideId, { id: section.dataset.slideId, html: section.outerHTML }])
-    .filter(([id, section]) => S.course.sections.has(id) && S.course.sections.get(id) !== section.html));
+    .filter(([id, section]) => S.course.sections.has(id) ? S.course.sections.get(id) !== section.html
+      : NEW_SLIDE.test(id) && /\bdata-ohe-new-slide="1"/.test(section.html.match(COURSE_OPEN)?.[0] || '')));
 }
 function tellCourse(win, msg) {
   if (win && !win.closed) win.postMessage({ channel: 'deck-sync', ...msg }, '*');
@@ -62,22 +72,54 @@ function tellCourse(win, msg) {
 // 지금 장 순서와 숨긴 장. 원본 파일과 같으면 빈 글자 — 발표 창은 원본 파일을 읽으므로 다를 때만 주소에 실어 보낸다.
 function courseArrange() {
   const value = (list) => list.map((s) => s.id).join(',') + '!' + list.filter((s) => s.hidden).map((s) => s.id).join(',');
-  const now = value(slides().map((s) => ({ id: s.dataset.slideId, hidden: s.hasAttribute('data-deck-skip') })));
+  const now = value(courseOrder());
   const was = value([...S.course.sections].map(([id, html]) => ({ id, hidden: /\sdata-deck-skip(=|\s|>)/.test(html.match(/^<section\b(?:[^>"']|"[^"]*"|'[^']*')*>/)[0].replace(/="[^"]*"/g, '=""')) })));
   return now === was ? '' : now;
 }
-const courseIds = () => slides().map((s) => s.dataset.slideId);
+function courseOrder(){
+  const list=slides().map(s=>({id:s.dataset.slideId,hidden:s.hasAttribute('data-deck-skip')}));
+  const known=new Set(list.map(s=>s.id));
+  // 발표 창은 기존 HTML을 읽으므로 삭제된 원본 장은 숨겨 뒤에 둔다.
+  for(const id of S.course.sections.keys())if(!known.has(id))list.push({id,hidden:true});
+  return list;
+}
+const courseIds = () => courseOrder().map(s=>s.id);
+const courseRetryDelays = [250, 500, 900];
+function clearCourseMove(session) {
+  clearTimeout(session.moveTimer);
+  session.pendingMove = null;
+}
+function moveCourseAudience(session, index, step) {
+  clearCourseMove(session);
+  session.index = index;
+  session.step = step;
+  const move = { id: session.ids[index], step };
+  session.pendingMove = move;
+  let attempt = 0;
+  const send = () => {
+    if (courseSession !== session || session.pendingMove !== move || session.audience.closed) return;
+    const index = session.ids.indexOf(move.id);
+    if (index < 0) { clearCourseMove(session); return; }
+    tellCourse(session.audience, { type: 'go', id: move.id, index, step: move.step });
+    // 이미 같은 장·단계이면 예전 청중 창은 go에 답하지 않으므로 재전송 때 위치도 묻는다.
+    if (attempt > 0) tellCourse(session.audience, { type: 'ask' });
+    const delay = courseRetryDelays[attempt++];
+    session.moveTimer = setTimeout(delay === undefined ? () => clearCourseMove(session) : send, delay ?? 900);
+  };
+  send();
+}
 function endCourse() {
   const session = courseSession;
   if (!session) return;
   courseSession = null;
   clearInterval(session.timer);
+  clearCourseMove(session);
   session.audience.close();
   session.presenter?.close();
   if (session.presenter) goTo(session.index);
   window.focus();
 }
-function presentCourse() {
+function presentCourse(index) {
   if (courseSession && !courseSession.audience.closed) {
     courseSession.presenter?.focus();
     return;
@@ -88,7 +130,7 @@ function presentCourse() {
   finishText();
   const start = new URL(location.href);
   start.search = '';
-  start.hash = list[S.cur]?.id || '';
+  start.hash = list[index]?.id || '';
   const screenWidth = screen.availWidth || screen.width;
   const screenHeight = screen.availHeight || screen.height;
   const left = screen.availLeft || 0;
@@ -103,18 +145,22 @@ function presentCourse() {
   if (!audience) return;
   start.searchParams.set('mode', 'presenter');
   const presenter = window.open(start, 'he-course-presenter', features(left + screenWidth - width, top + screenHeight - height));
-  const session = { audience, presenter, index: S.cur, step: 0, patches: new Map(), timer: 0, arrange, ids: courseIds() };
+  const session = { audience, presenter, index, step: 0, patches: new Map(), timer: 0,
+    arrange, ids: courseIds(), key: crypto.randomUUID?.() || String(performance.now()), sequence: 0, versions: new Map(),
+    pendingMove: null, moveTimer: 0 };
   courseSession = session;
-  if (!presenter) ui().onPresent(audience, true);
+  if (!presenter) ui().onPresent(audience, true, index);
   session.timer = setInterval(() => {
     if (audience.closed || (presenter && presenter.closed)) endCourse();
   }, 300);
   if (isDirty() || S.courseChanged) api.courseChange();
 }
 let courseRefreshQueued = false;
-api.courseChange = () => {
+let courseContentQueued = false;
+api.courseChange = (orderOnly = false) => {
   if (!S.course) return;
   S.courseChanged = true;
+  if (!orderOnly) { courseContentQueued = true; S.course.patchCache = null; }
   if (!courseSession || courseRefreshQueued) return;
   courseRefreshQueued = true;
   queueMicrotask(() => {
@@ -122,6 +168,8 @@ api.courseChange = () => {
     const session = courseSession;
     if (!session || !S.course) return;
     // 순서·숨김이 바뀌었으면 두 창이 새 차례로 다시 읽는다. 읽고 나면 ready를 보내 고친 글과 장 자리를 다시 받는다.
+    const content = courseContentQueued;
+    courseContentQueued = false;
     const arrange = courseArrange();
     const rearranged = arrange !== session.arrange;
     if (rearranged) {
@@ -129,14 +177,22 @@ api.courseChange = () => {
       session.arrange = arrange; session.ids = ids;
       if (ids.includes(current)) session.index = ids.indexOf(current);
     }
-    const patches = courseEdits(stripDoc(buildPatched()));
-    const changes = [...patches.values()].filter(patch => session.patches.get(patch.id)?.html !== patch.html);
-    for (const id of session.patches.keys()) {
-      if (!patches.has(id)) changes.push({ id, html: S.course.sections.get(id) });
+    const changes = [];
+    if (content) {
+      const patches = currentCoursePatches();
+      for (const patch of patches.values()) {
+        if (session.patches.get(patch.id)?.html !== patch.html) changes.push(patch);
+      }
+      for (const id of session.patches.keys()) {
+        if (!patches.has(id)) changes.push({ id, html: S.course.sections.get(id) });
+      }
+      session.patches = patches;
     }
-    session.patches = patches;
+    const order = rearranged && { type: 'order', key: session.key, sequence: ++session.sequence,
+      order: session.ids, hidden: courseOrder().filter(s=>s.hidden).map(s=>s.id),
+      arrange, changes };
     for (const win of [session.audience, session.presenter]) {
-      if (rearranged) tellCourse(win, { type: 'arrange', arrange });
+      if (rearranged) tellCourse(win, session.versions.get(win) === 1 ? order : { type: 'arrange', arrange });
       else if (changes.length) tellCourse(win, { type: 'patch', changes });
     }
   });
@@ -144,8 +200,11 @@ api.courseChange = () => {
 api.courseEnd = endCourse;
 api.courseSend = (msg) => {
   if (!courseSession) return;
-  if (msg.he === 'key') tellCourse(courseSession.audience, { type: 'key', key: msg.k });
-  if (msg.he === 'go') tellCourse(courseSession.audience, { type: 'go', index: msg.i, step: 0 });
+  if (msg.he === 'key') {
+    clearCourseMove(courseSession);
+    tellCourse(courseSession.audience, { type: 'key', key: msg.k });
+  }
+  if (msg.he === 'go' && courseSession.ids[msg.i]) moveCourseAudience(courseSession, msg.i, 0);
   if (msg.he === 'hello') tellCourse(courseSession.audience, { type: 'ask' });
 };
 addEventListener('message', ({ source, data }) => {
@@ -153,16 +212,28 @@ addEventListener('message', ({ source, data }) => {
   if (!session || data?.channel !== 'deck-sync') return;
   if (source === session.audience) {
     if (data.type === 'at') {
-      session.index = data.index;
-      session.step = data.step;
-      tellCourse(session.presenter, data);
-      if (!session.presenter) ui().onCourseAt?.(data.index, data.step);
+      const index = data.id ? session.ids.indexOf(data.id) : data.index;
+      if (index < 0 || index >= session.ids.length
+        || (session.versions.get(source) === 1 && data.sequence < session.sequence)) return;
+      const step = data.step ?? 0;
+      const move = session.pendingMove;
+      if (move) {
+        if (move.id !== session.ids[index] || move.step !== step) return;
+        clearCourseMove(session);
+      }
+      session.index = index;
+      session.step = step;
+      tellCourse(session.presenter, { ...data, index, step });
+      if (!session.presenter) ui().onCourseAt?.(index, step);
     }
     if (data.type === 'focus-presenter') (session.presenter || window).focus();
   } else if (source === session.presenter && data.type === 'go') {
-    tellCourse(session.audience, data);
+    const index = data.id ? session.ids.indexOf(data.id) : data.index;
+    if (Number.isInteger(index) && index >= 0 && index < session.ids.length) moveCourseAudience(session, index, data.step ?? 0);
   }
   if ((source === session.audience || source === session.presenter) && data.type === 'ready') {
+    session.versions.set(source, data.orderVersion);
+    if (data.orderVersion === 1) tellCourse(source, { type: 'order-session', key: session.key, sequence: session.sequence });
     tellCourse(source, { type: 'patch', changes: [...session.patches.values()] });
     tellCourse(source, { type: source === session.audience ? 'go' : 'at', index: session.index, step: session.step });
   }
@@ -182,13 +253,14 @@ const PRESENT_NAV = '<script>(function(){var Q=["[data-he-unit]","deck-stage > s
   + 'function side(){var l=L();if(l.length<2)return false;var p=l[0].parentElement,o=getComputedStyle(p).overflowX;return(o==="auto"||o==="scroll")&&p.scrollWidth>p.clientWidth+4&&l[1].getBoundingClientRect().left>=l[0].getBoundingClientRect().right-2}'
   + 'function show(t){t.scrollIntoView({block:"start",inline:side()&&t.offsetWidth<=innerWidth?"center":"nearest"})}'
   + 'function key(k){if(tall()||side()){var l=L(),t=l[Math.max(0,Math.min(l.length-1,cur()+(k==="ArrowLeft"?-1:1)))];if(t)show(t);return}document.body.dispatchEvent(new KeyboardEvent("keydown",{key:k,code:k,bubbles:true,cancelable:true}))}'
-  + 'function go(i){var l=L();if(!l.length)return;i=Math.max(0,Math.min(l.length-1,i));var ds=document.querySelector("deck-stage");if(ds&&ds.goTo){ds.goTo(i);return}'
-  + 'if(tall()||side()){show(l[i]);return}'
+  + 'function go(i,done){var l=L();if(!l.length){if(done)done();return}i=Math.max(0,Math.min(l.length-1,i));var ds=document.querySelector("deck-stage");if(ds&&ds.goTo){ds.goTo(i);if(done)requestAnimationFrame(done);return}'
+  + 'if(tall()||side()){show(l[i]);if(done)requestAnimationFrame(done);return}'
   + 'if(cur()!==i&&l[i].dataset.label&&/^\\d/.test(l[i].dataset.label))location.hash="#"+l[i].dataset.label;'
-  + 'var n=0;(function st(){var c=cur();if(c===i||n++>l.length*3)return;key(c<i?"ArrowRight":"ArrowLeft");setTimeout(st,40)})()}'
-  + 'var last=-1;function tell(){var o=window.opener;if(!o||o.closed)return;var i=cur();if(i!==last){last=i;o.postMessage({he:"at",i:i,n:L().length},"*")}}'
+  + 'var n=0;(function st(){var c=cur();if(c===i||n++>l.length*3){if(done)done();return}key(c<i?"ArrowRight":"ArrowLeft");setTimeout(st,40)})()}'
+  + 'var ready=false,last=-1;function tell(){var o=window.opener;if(!ready||!o||o.closed)return;var i=cur();if(i!==last){last=i;o.postMessage({he:"at",i:i,n:L().length},"*")}}'
   + 'addEventListener("message",function(e){if(!e.source||e.source!==window.opener)return;var d=e.data||{};if(d.he==="go")go(+d.i);if(d.he==="key")key(String(d.k));if(d.he==="hello"){last=-1;tell()}});'
-  + 'setInterval(tell,250);addEventListener("load",tell);})();<\/script>';
+  + 'function init(){go(__HE_START__,function(){var cover=document.getElementById("he-start-cover");if(cover)cover.remove();ready=true;tell()})}'
+  + 'setInterval(tell,250);if(document.readyState==="complete")init();else addEventListener("load",init,{once:true});})();<\/script>';
 // 발표자 노트. 장(section)마다 data-speaker-notes에 둔다(강의 키트 덱과 같은 자리). 이 값이 없고 덱에
 // <script id="speaker-notes"> 배열이 있으면 그 배열의 같은 순번을 읽는다(예전 방식 덱). 고치면 장에 적는다.
 function oldNote(i) {
@@ -207,7 +279,7 @@ function setNote(i, text) {
 // 발표 창에 넣는 작은 안내. 첫 입력은 전체 화면 전환에만 쓰고 덱으로 넘기지 않는다.
 const PRESENT_KIT = '<div id="he-fs" style="position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:rgba(10,37,72,.55);font:600 20px/1.5 Pretendard,-apple-system,sans-serif;color:#fff;cursor:pointer;text-align:center">'
   + '<div style="background:#16110E;padding:28px 36px;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.35)">' + T('pv.fsStart') + '<br><span style="font-weight:400;font-size:15px;opacity:.8">' + T('pv.fsEnd') + '</span></div></div>'
-  + '<script>(function(){var o=document.getElementById("he-fs");function go(e){if(!o||!e.isTrusted)return;e.preventDefault();e.stopImmediatePropagation();o.remove();o=null;var d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d);removeEventListener("keydown",go,true);removeEventListener("pointerdown",go,true)}addEventListener("keydown",go,true);addEventListener("pointerdown",go,true);function done(){if(o&&document.fullscreenElement){o.remove();o=null;removeEventListener("keydown",go,true);removeEventListener("pointerdown",go,true)}}document.addEventListener("fullscreenchange",done);done();})();<\/script>' + PRESENT_NAV;
+  + '<script>(function(){var o=document.getElementById("he-fs");function go(e){if(!o||!e.isTrusted)return;e.preventDefault();e.stopImmediatePropagation();o.remove();o=null;var d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d);removeEventListener("keydown",go,true);removeEventListener("pointerdown",go,true)}addEventListener("keydown",go,true);addEventListener("pointerdown",go,true);function done(){if(o&&document.fullscreenElement){o.remove();o=null;removeEventListener("keydown",go,true);removeEventListener("pointerdown",go,true)}}document.addEventListener("fullscreenchange",done);done();})();<\/script>';
 // 발표 중 편집기 창을 닫고 발표자 창으로 돌아간다. 저장 안 한 변경이 있으면 브라우저가 묻는다.
 function backToDeck() {
   if (window.parent !== window) { location.href = 'about:blank'; return; } // 발표자 창 안에 뜬 경우. 발표자 창이 이 틀을 걷는다.

@@ -165,6 +165,7 @@ dialog button.dgbtn{background:var(--danger);border-color:var(--danger);color:#f
 #grid{position:fixed;inset:0;background:#F6F4F1;z-index:20;display:none;flex-direction:column}
 #grid.open{display:flex}#gridBar{background:var(--dark);color:#fff;padding:6px 10px;display:flex;align-items:center;gap:12px}
 #gridFrame{flex:1;border:0;width:100%}
+@media(max-width:420px){#gridBar{gap:3px;padding-inline:5px}#gridBar .gr{gap:2px}#gridBar .gbtn{width:34px}#gridBar .gsep{margin-inline:3px}}
 dialog{border:1px solid var(--line);border-radius:10px;padding:18px 20px;width:380px}dialog label{display:block;margin:0 0 10px;font-size:13px}dialog input{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:5px;font:inherit}
 dialog .row{display:flex;gap:8px;justify-content:flex-end}dialog button{padding:6px 14px;border-radius:5px;border:1px solid var(--line);background:#fff;cursor:pointer;font:inherit}dialog button.go{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
 /* ⑧ 받는 분 버튼 체크 줄·다른 파일 열기 확인 창·상태 줄 안내문 복사 */
@@ -180,6 +181,23 @@ body.rb-open #title>.menuwrap{margin-left:auto}
 #ribbon[hidden]{display:none}
 #ribbon .rg{display:flex;flex-direction:column;padding:0 4px;border-right:1px solid #E2DDD6;flex:none}
 #ribbon .rg:last-child{border-right:0}
+#ribbon .rg[hidden],.menuwrap[hidden],#title [hidden],#ribbon [hidden]{display:none!important}
+#ribbon #bViewStart{min-width:27px}
+#ribbon #bViewStart .rl{display:none}
+#moreMenu>.mi .rl,#moreMenu>.menuwrap>.mi .rl{display:block}
+#moreMenu>.menuwrap:has(>.mi[hidden]){display:none}
+.tool-native-color{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.section-popup{position:fixed;z-index:35}
+.section-popup:focus{outline:none}
+.crop-border{position:absolute;border:1px solid #16110e;box-shadow:0 0 0 9000px #16110e36;pointer-events:none}
+.crop-grip{position:absolute;transform:translate(-50%,-50%);width:12px;height:12px;background:#16110e;pointer-events:auto}
+.crop-grip:is([data-crop-edge=n],[data-crop-edge=s]){width:25px;height:6px}
+.crop-grip:is([data-crop-edge=w],[data-crop-edge=e]){width:6px;height:25px}
+@media (min-width:1241px) and (max-width:1330px){
+ #ribbon:has(.contextual:not([hidden])) .ri{gap:1px}
+ #ribbon:has(.contextual:not([hidden])) .rg{padding-inline:2px}
+ #ribbon:has(.contextual:not([hidden])) :is(.ri>.ib,.ri>.mi,.ri>.menuwrap>.ib,.ri>.sub>.mi){min-width:39px;padding-inline:2px}
+}
 #ribbon .ri{display:flex;gap:2px;align-items:stretch}
 #ribbon .ri>.menuwrap,#ribbon .ri>.sub{position:relative;display:flex}
 #ribbon .rn{text-align:center;font-size:11px;line-height:14px;color:#8C847B;padding:1px 0 3px;white-space:nowrap}

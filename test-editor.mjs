@@ -248,12 +248,13 @@ await test('발표자 창: 두 창이 같은 장으로 넘어가고 노트가 �
   return open && a === 1 && pg === '2 / 3' && nt === '둘째 노트' && pg2 === '3 / 3' && rail === 3 && keptSel === 3 && back && cur === 2;
 });
 await fresh();
-await test('장 복제·뒤로·삭제와 되돌리기', async () => { await more('#bSDup'); await p.waitForTimeout(500); const n = await p.evaluate(() => window.HE.slides().length); await more('#bSNext'); await p.waitForTimeout(500); await delSlideOk(); await p.waitForTimeout(500); const m = await p.evaluate(() => window.HE.slides().length); await p.click('#bUndo'); await p.waitForTimeout(500); const k = await p.evaluate(() => window.HE.slides().length); return n === 4 && m === 3 && k === 4; });
+await test('장 복제·뒤로·삭제와 되돌리기', async () => { await more('#bSDup'); await p.waitForTimeout(500); const n = await p.evaluate(() => window.HE.slides().length); await p.evaluate(() => HE.moveSlide(1)); await p.waitForTimeout(500); await delSlideOk(); await p.waitForTimeout(500); const m = await p.evaluate(() => window.HE.slides().length); await p.click('#bUndo'); await p.waitForTimeout(500); const k = await p.evaluate(() => window.HE.slides().length); return n === 4 && m === 3 && k === 4; });
 await test('여러 장 보기 끌어 순서 변경', async () => { await p.click('#bGrid'); await p.waitForTimeout(500); const G = p.frameLocator('#gridFrame'); const cards = await G.locator('.he-card').count(); if (capDir) { mkdirSync(capDir, { recursive: true }); await p.screenshot({ path: join(capDir, '구현_여러장.png') }); } await G.locator('.he-card').nth(0).dragTo(G.locator('.he-card').nth(2)); await p.waitForTimeout(800); const first = await p.evaluate(() => window.HE.slides().map((s) => s.textContent.trim().slice(0, 8))); await p.click('#gridClose'); return cards === 4 && !first[0].startsWith('매출'); });
 await test('여러 장 보기: Ctrl+Z로 순서 변경 취소·Ctrl+Y로 다시', async () => {
   const order = () => p.evaluate(() => window.HE.slides().map((s) => s.textContent.trim().slice(0, 4)).join('|'));
   await p.click('#bGrid'); await p.waitForTimeout(500); const G = p.frameLocator('#gridFrame');
-  const a = await order(); await G.locator('.he-card').nth(0).dragTo(G.locator('.he-card').nth(1)); await p.waitForTimeout(800); const b2 = await order();
+  // 바로 옆 카드(nth 1)에 놓으면 카드 크기에 따라 원래 자리에 떨어져 순서가 안 바뀐다(리눅스 실측) — 두 칸 뒤에 놓는다
+  const a = await order(); await G.locator('.he-card').nth(0).dragTo(G.locator('.he-card').nth(2)); await p.waitForTimeout(800); const b2 = await order();
   await G.locator('#he-wrap').focus().catch(() => {}); await p.frameLocator('#gridFrame').locator('body').press('Control+z'); await p.waitForTimeout(900); const c2 = await order();
   await p.frameLocator('#gridFrame').locator('body').press('Control+y'); await p.waitForTimeout(900); const d2 = await order(); const open = await p.evaluate(() => document.querySelector('#grid').classList.contains('open'));
   await p.click('#gridClose'); return a !== b2 && c2 === a && d2 === b2 && open;
@@ -325,7 +326,7 @@ if (capDir) { // 상태별 캡처
   await q5.goto(EDITOR + '?live=1&slide=b'); await q5.setInputFiles('#openFile', deckPath);
   await q5.waitForFunction(() => window.HE.S.doc && window.HE.slides().length > 0); await q5.waitForTimeout(500);
   results['주소: slide로 그 장을 연다'] = await q5.evaluate(() => window.HE.slides()[window.HE.S.cur]?.id === 'b');
-  results['주소: live면 장 버튼이 꺼진다'] = await q5.evaluate(() => ['#bSDup', '#bSPrev', '#bSNext', '#bSDel'].every((s) => document.querySelector(s).disabled));
+  results['주소: live면 장 버튼이 꺼진다'] = await q5.evaluate(() => ['#bSDup', '#bSDel'].every((s) => document.querySelector(s).disabled));
   results['주소: live면 돌아가기 문구'] = (await q5.textContent('#viewLabel')).replace(/\s/g, '') === '발표복귀';
   const n0 = await q5.evaluate(async () => { await window.HE.dupSlide(); return window.HE.slides().length; });
   results['주소: live면 장 복제가 안 된다'] = n0 === 3;
@@ -366,7 +367,7 @@ if (capDir) { // 상태별 캡처
   // PDF의 쪽 수·쪽 크기(pt)·쪽마다 풀어 낸 그리기 명령
   const pdfInfo = (buf) => { const s = buf.toString('latin1'); const boxes = [...s.matchAll(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/g)].map((m) => [+m[1], +m[2]]); const streams = []; for (const m of s.matchAll(/stream\r?\n/g)) { const st = m.index + m[0].length, en = s.indexOf('endstream', st); try { streams.push(inflateSync(Buffer.from(s.slice(st, en), 'latin1')).toString('latin1')); } catch (e) { /* 압축 안 된 줄기 */ } } return { pages: (s.match(/\/Type\s*\/Page[^s]/g) || []).length, boxes, ops: streams.join('\n') }; };
   await fresh();
-  await test('막대: 리본 기능 버튼이 막대나 ⋯ 메뉴에 모두 있음', async () => p.evaluate(() => ['bUndo', 'bRedo', 'bFind', 'bBold', 'bColor', 'bSize', 'bAlignL', 'bAlignC', 'bAlignR', 'bText', 'bDup', 'mArr', 'bFront', 'bBack', 'bLeft', 'bCenter', 'bRight', 'bTop', 'bMiddle', 'bBottom', 'bDel', 'bImg', 'bImgAdd', 'mTbl', 'bRowAdd', 'bColAdd', 'bRowDel', 'bColDel', 'bGrid', 'bSDup', 'bSPrev', 'bSNext', 'bSteps', 'bSDel', 'bComment', 'bAI', 'bView', 'bSave', 'bSaveMenu', 'bSave2', 'bSaveAs', 'bPdf', 'bOpenOther', 'bShare', 'bShareSave', 'bGuide', 'chkHandoff'].every((id) => { const e = document.getElementById(id); return !!e && !!e.closest('#title'); })));
+  await test('막대: 리본 기능 버튼이 막대나 ⋯ 메뉴에 모두 있음', async () => p.evaluate(() => ['bUndo', 'bRedo', 'bFind', 'bBold', 'bColor', 'bSize', 'bAlignL', 'bAlignC', 'bAlignR', 'bText', 'bDup', 'mArr', 'bFront', 'bBack', 'bLeft', 'bCenter', 'bRight', 'bTop', 'bMiddle', 'bBottom', 'bDel', 'bImg', 'bImgAdd', 'mTbl', 'bRowAdd', 'bColAdd', 'bRowDel', 'bColDel', 'bGrid', 'bSDup', 'bSteps', 'bSDel', 'bComment', 'bAI', 'bView', 'bSave', 'bSaveMenu', 'bSave2', 'bSaveAs', 'bPdf', 'bOpenOther', 'bShare', 'bShareSave', 'bGuide', 'chkHandoff'].every((id) => { const e = document.getElementById(id); return !!e && !!e.closest('#title'); })));
   await test('막대: 아이콘 누름 영역 40px 이상·이름 있음', async () => p.evaluate(() => [...document.querySelectorAll('#bar .ib')].every((b) => { const r = b.getBoundingClientRect(); const named = (b.getAttribute('aria-label') || '').trim() || b.querySelector('input[aria-label]'); return r.width >= 40 && r.height >= 40 && !!named; })));
   await test('막대: 굵게 켜짐 표시', async () => { await clickEl('.box'); const off = await p.getAttribute('#bBold', 'aria-pressed'); await p.click('#bBold'); await p.waitForTimeout(80); const on = await p.getAttribute('#bBold', 'aria-pressed'); await p.click('#bUndo'); await p.waitForTimeout(80); return off === 'false' && on === 'true'; });
   await test('막대: ⋯ 안 하위 메뉴를 열어도 ⋯ 메뉴는 열린 채', async () => { await clickEl('.box'); await p.click('#bMore'); await p.click('#mArr'); await p.waitForTimeout(80); const ok = await p.evaluate(() => document.querySelector('#moreMenu').classList.contains('open') && document.querySelector('#arrMenu').classList.contains('open') && document.querySelector('#bMore').getAttribute('aria-expanded') === 'true'); await shot(p, 'more_order_1280.png'); await p.mouse.click(5, 895); return ok; });
@@ -477,8 +478,8 @@ if (capDir) { // 상태별 캡처
 
 // 펼친 메뉴(계획 _docs/20261105_06): 처음 열면 펼친 메뉴, 「메뉴 접기」로 한 줄 막대, 기억, 키보드, 하위 메뉴 자리, 좁은 폭
 async function ribbonTests(shot) {
-  const IDS = ['bUndo', 'bRedo', 'bFind', 'bText', 'bImgAdd', 'bBold', 'bColor', 'bSize', 'bAlignMenu', 'bDup', 'mArr', 'bImg', 'mTbl', 'bDel', 'bSDup', 'bSPrev', 'bSNext', 'bSDel', 'bSteps', 'bComment', 'bAI', 'bGrid', 'bView', 'bNotes'];
-  const GROUPS = { edit: ['bUndo', 'bRedo', 'bFind'], insert: ['bText', 'bImgAdd'], text: ['bBold', 'bColor', 'bSize', 'bAlignMenu'], object: ['bDup', 'mArr', 'bImg', 'mTbl', 'bDel'], slide: ['bSDup', 'bSPrev', 'bSNext', 'bSDel'], review: ['bComment', 'bAI'], view: ['bNotes', 'bSteps', 'bGrid', 'bView'] };
+  const IDS = ['bUndo', 'bRedo', 'bFind', 'bText', 'bImgAdd', 'bBold', 'bColor', 'bSize', 'bAlignMenu', 'bDup', 'mArr', 'mTbl', 'bDel', 'bSDup', 'bSDel', 'bSteps', 'bComment', 'bAI', 'bGrid', 'bView', 'bNotes'];
+  const GROUPS = { edit: ['bUndo', 'bRedo', 'bFind'], insert: ['bText', 'bImgAdd', 'bShape'], text: ['bBold', 'bColor', 'bFill', 'bSize', 'bAlignMenu'], object: ['bDup', 'mArr', 'mTbl', 'bDel'], slide: ['bSDup', 'bSDel'], review: ['bComment', 'bAI'], view: ['bNotes', 'bSteps', 'bGrid', 'bView', 'bViewStart'] };
   const rc = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' });
   const r = await rc.newPage(); r.on('pageerror', (e) => { results.pageErrors = (results.pageErrors || 0) + 1; console.log('페이지 오류', e.message.slice(0, 160)); });
   await r.goto(EDITOR); await r.setInputFiles('#openFile', deckPath); await r.waitForFunction(() => window.HE.S.doc && window.HE.slides().length > 0); await r.waitForTimeout(400);
@@ -487,7 +488,7 @@ async function ribbonTests(shot) {
   const pick = async (sel) => { const c = await pt(sel); await r.mouse.click(c.x, c.y); await r.waitForTimeout(120); };
   const away = () => r.mouse.click(1270, 890);
   await test('펼친 메뉴: 처음 열면 펼침(리본 보임·한 줄 막대 숨김·접기 버튼은 아이콘만, 이름 「메뉴 접기」)', async () => { await shot(r, 'ribbon_1280.png'); return r.evaluate(() => document.body.classList.contains('rb-open') && !document.querySelector('#ribbon').hidden && document.querySelector('#ribbon').offsetHeight > 60 && document.querySelector('#bar').offsetWidth === 0 && document.querySelector('#bFold').getAttribute('aria-expanded') === 'true' && document.querySelector('#bFold').textContent.trim() === '' && document.querySelector('#bFold').title === '메뉴 접기' && document.querySelector('#bFold').getAttribute('aria-label') === '메뉴 접기'); });
-  await test('펼친 메뉴: 묶음 7개와 묶음별 버튼(같은 요소, id 하나씩)', async () => await ids1() && r.evaluate((G) => Object.entries(G).every(([slot, ids]) => { const box = document.querySelector('#ribbon [data-slot="' + slot + '"]'); const got = [...box.children].map((e) => (e.matches('.menuwrap,.sub') ? e.firstElementChild.id : e.id)).filter(Boolean); return JSON.stringify(got) === JSON.stringify(ids); }) && document.querySelectorAll('#ribbon .rg').length === 7, GROUPS));
+  await test('펼친 메뉴: 묶음 7개와 묶음별 버튼(같은 요소, id 하나씩)', async () => await ids1() && r.evaluate((G) => Object.entries(G).every(([slot, ids]) => { const box = document.querySelector('#ribbon [data-slot="' + slot + '"]'); const got = [...box.children].map((e) => (e.matches('.menuwrap,.sub') ? e.firstElementChild.id : e.id)).filter(Boolean); return JSON.stringify(got) === JSON.stringify(ids); }) && document.querySelectorAll('#ribbon .rg:not(.contextual)').length === 7, GROUPS));
   await test('펼친 메뉴: 단계 펼침은 기본이며 접었을 때만 강조', async () => {
     const steps = r.locator('#bSteps');
     const state = () => steps.evaluate(button => ({
@@ -722,10 +723,10 @@ await test('공개 샘플: 이름은 「AI강의_슬라이드」에 날짜만, �
     await test(`장 인식(${name} 늘어선 덱): 슬라이드로 열리고 4번째 장 이동·발표 창 넘김`, async () => {
       const q = await openHtml(html, 'shape-' + name.replace(/\W+/g, '_')); const r = await q.evaluate(() => ({ v: window.HE.viewKind(), n: window.HE.slides().length }));
       await q.evaluate(() => window.HE.goTo(3)); await q.waitForTimeout(300); const cur = await q.evaluate(() => window.HE.S.cur);
-      // 청중 창은 1장에서 시작한다(기존 동작). 두 번 넘기면 두 창 모두 3번째 장
+      // 편집 중인 4장부터 시작한다. 두 번 넘기면 두 창 모두 6번째 장이다.
       const [w] = await Promise.all([c.waitForEvent('page'), q.click('#bView')]); await w.waitForTimeout(700); await q.bringToFront(); await q.click('#pvNext'); await q.waitForTimeout(400); await q.click('#pvNext'); await q.waitForTimeout(700); const pv = (await q.textContent('#pvPage')).trim();
       const seen = await w.evaluate(() => [...document.querySelectorAll('h1')].findIndex((h) => h.parentElement.getBoundingClientRect().bottom > innerHeight / 2) + 1);
-      await w.close(); await q.close(); console.log('  ', name, JSON.stringify({ r, cur, pv, seen })); return r.v === 'deck' && r.n === 6 && cur === 3 && pv === '3 / 6' && seen === 3;
+      await w.close(); await q.close(); console.log('  ', name, JSON.stringify({ r, cur, pv, seen })); return r.v === 'deck' && r.n === 6 && cur === 3 && pv === '6 / 6' && seen === 6;
     });
   }
   await test('장 인식(이름 없는 div 한 장씩 덱): 6장으로 열리고 이동', async () => {

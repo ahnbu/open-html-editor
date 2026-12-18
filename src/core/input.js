@@ -61,7 +61,7 @@ function inBox(r) {
     const ur = u.getBoundingClientRect(); if (ur.width < 1 || ur.right < r.left || ur.left > r.right || ur.bottom < r.top || ur.top > r.bottom) continue;
     for (const e of u.querySelectorAll('*')) {
       if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|BR)$/.test(e.tagName) || (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') || isSlideRoot(e)) continue;
-      const b = e.getBoundingClientRect(); if (b.width <= 1 || b.height <= 1 || b.left < r.left || b.top < r.top || b.right > r.right || b.bottom > r.bottom) continue;
+      const b = visRect(e); if (b.width <= 1 || b.height <= 1 || b.left < r.left || b.top < r.top || b.right > r.right || b.bottom > r.bottom) continue;
       if (pick(e) !== e) continue;
       if (visibleBox(e) || e.textContent.trim() || e.querySelector('img,svg')) hit.push(e);
     }
@@ -69,6 +69,16 @@ function inBox(r) {
   return hit.filter((e) => !hit.some((a) => a !== e && a.contains(e)));
 }
 api.inBox = inBox;
+api.boxOf = boxOf;
+function backgroundAt(target) {
+  if (!target || [...target.childNodes].some(node => node.nodeType===3&&node.data.trim())) return false;
+  const slide = sectionOf(target);
+  if (!slide || isDoc() || !visibleBox(target) || !/^(IMG|DIV|SPAN|PICTURE)$/.test(target.tagName)) return false;
+  const a = visRect(target), b = visRect(slide);
+  const width = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+  const height = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  return b.width > 0 && b.height > 0 && width * height >= b.width * b.height * .9;
+}
 // 장표 확대(계획 _docs/20261109_03 2번)의 엔진 차이 보정. 사파리(webkit)는 확대된 무대 안에서 요소 위치(getBoundingClientRect·elementsFromPoint)를
 // 마우스 이벤트 좌표(clientX)보다 1/배율 작은 단위로 준다(2026-11-09 실측). 크롬·파이어폭스는 둘이 같아 1이다.
 // 배율 1일 때의 「요소 위치 ÷ CSS 크기」를 기준으로 잡아, 덱 자체에 zoom이 걸린 문서도 기준이 같아 1로 남는다.
@@ -83,6 +93,22 @@ function rectK() {
 api.rectK = rectK;
 // 무대 안 이벤트의 좌표를 요소 위치 단위로 바꾼 것(배율 1·크롬·파이어폭스는 그대로)
 const pt = (e) => { const k = rectK(); return k === 1 ? e : { clientX: e.clientX * k, clientY: e.clientY * k, target: e.target }; };
+const macLinkKey = /mac/i.test(navigator.userAgentData?.platform || navigator.platform);
+const linkKeyDown = (e) => (macLinkKey ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey;
+const mayOpenLink = () => !S.bypass && S.mode !== 'view' && S.mode !== 'comment';
+function linkAt(target) {
+  const anchor = target?.closest?.('a[href]');
+  const href = anchor?.getAttribute('href')?.trim();
+  if (!href) return null;
+  try {
+    const url = new URL(href, anchor.baseURI);
+    return /^(https?:|file:|mailto:|tel:)$/.test(url.protocol) ? { anchor, href: url.href } : null;
+  } catch (e) { return null; }
+}
+// 방향키 등은 바깥 편집기에 포커스가 있어도 들어온다. 무대의 커서만 갱신한다.
+for (const type of ['keydown', 'keyup', 'blur']) {
+  window.addEventListener(type, e => S.win?.__heLinkCursor?.(e), true);
+}
 function hookEvents(win) {
   if (win.__heHooked) return; win.__heHooked = true;
   // ⑧e 편집 화면에 파일을 끌어다 놓으면 다른 파일 열기와 같다(틀 안의 놓기는 바깥 창에 오지 않는다). 글자 끌기는 그대로 둔다.
@@ -91,9 +117,25 @@ function hookEvents(win) {
   win.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); const u = ui(); if (u.onFileDrag) u.onFileDrag(true); } }, true);
   win.addEventListener('drop', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.stopImmediatePropagation(); const u = ui(); if (u.onFileDrag) u.onFileDrag(false); u.onDropFiles(e.dataTransfer); }, true);
   const block = (e) => { if (S.bypass || S.mode === 'view') return false; e.stopImmediatePropagation(); return true; };
-  let dragging = null, press = null, lastUp = 0, cycledFrom = null, marq = null;
+  let dragging = null, press = null, lastUp = 0, cycledFrom = null, marq = null, linkPress = null;
+  const linkCursor = win.document.createElement('style');
+  const anchorHover = 'html:root body a[href]:hover';
+  const unselectedLink = anchorHover + ':not(:where([data-he-sel],[data-he-sel] *))';
+  const editLinkCursor = `${unselectedLink},${unselectedLink} *{cursor:text!important}`;
+  const openLinkCursor = `${anchorHover},${anchorHover} *{cursor:pointer!important}`;
+  win.document.head.appendChild(linkCursor);
+  win.__heLinkCursor = e => {
+    if (e.type === 'blur' && e.target !== win && e.target !== window) return;
+    const css = mayOpenLink() ? (linkKeyDown(e) ? openLinkCursor : editLinkCursor) : '';
+    if (linkCursor.textContent !== css) linkCursor.textContent = css;
+    if (e.type === 'blur') linkPress = null;
+  };
+  for (const type of ['keydown', 'keyup', 'blur']) win.addEventListener(type, win.__heLinkCursor, true);
   win.addEventListener('pointerdown', (e) => {
+    const link = mayOpenLink() && e.button === 0 && linkKeyDown(e) && linkAt(e.target);
+    linkPress = link ? { ...link, x: e.clientX, y: e.clientY, moved: false } : null;
     if (!block(e)) return; if (S.editing && S.editing.contains(e.target)) return;
+    ui().onBeforeStageInput?.();
     // 무대를 누르면 바깥 입력칸(파일 이름·글자 크기 등)의 커서를 푼다. 아래 preventDefault 때문에 커서가 그 칸에 남아
     // Delete·Ctrl+Z가 칸으로 가던 문제(계획 _docs/20261125_01 3-2). 이름 칸은 blur 때 기존 change 처리(이름 확정)가 돈다.
     { const a = document.activeElement; if (a && a !== document.body && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) a.blur(); }
@@ -105,11 +147,18 @@ function hookEvents(win) {
     finishText(); let t = pick(under(q));
     // 아래로 내려가 고른 요소는 그 자리에서 다시 눌러도 유지해야 끌어 옮길 수 있다.
     const low = S.sel.length === 1 && S.cycled === S.sel[0] && layersAt(q.clientX, q.clientY).includes(S.sel[0]) ? S.sel[0] : null;
-    if (low) t = low;
+    // 투명한 덧씌움 너머의 글자를 찾아가는 일반 선택과 달리 바탕 판정은 맨 위 보이는 요소를 쓴다.
+    const top = !low && layersAt(q.clientX,q.clientY)[0];
+    const backdrop = backgroundAt(top) ? top : null;
+    if (low || backdrop) t=low||backdrop;
     // 고른 묶음을 누르면 묶음 그대로 끈다(계획 _docs/20261125_01 3-1). 범위 선택은 바깥 요소(표)를 고르는데 누른 자리는 안쪽(표 칸)이라
     // 선택이 칸 하나로 바뀌고 아무것도 옮겨지지 않았다. 고른 요소 자신·안쪽 요소·고른 요소 상자 안의 빈 틈을 누르면 선택을 유지한다.
     const own = t && S.sel.find((s) => s === t || s.contains(t));
-    if (e.shiftKey && own) { e.preventDefault(); setSel(S.sel.filter((x) => x !== own)); S.cycled = null; press = null; return; } // Shift: 고른 것을 뺀다(안쪽 요소를 더하지 않는다)
+    if (e.shiftKey && own) {
+      e.preventDefault(); press = { remove: own }; S.cycled = null;
+      if (!own.closest('td,th')) dragging = { x: q.clientX, y: q.clientY, moved: false, els: S.sel.slice(), last: { x: 0, y: 0 }, s: scaleOf(own) };
+      return;
+    }
     const empty = !t || (!low && emptyAt(q.clientX, q.clientY));
     const grab = !e.shiftKey && (own || (empty && S.sel.find((s) => { const r = visRect(s); return q.clientX >= r.left && q.clientX <= r.right && q.clientY >= r.top && q.clientY <= r.bottom; })));
     if (grab) {
@@ -118,15 +167,22 @@ function hookEvents(win) {
       return;
     }
     // 빈 곳(장·쪽 바탕)을 누르면 범위 선택을 시작한다. 그냥 떼면 지금처럼 선택 해제, Shift를 누른 채면 기존 선택에 더한다(2026-11-25 사장님 결정).
-    if (!t || (!low && emptyAt(q.clientX, q.clientY))) { e.preventDefault(); if (!e.shiftKey) clearSel(); S.cycled = null; press = null; marq = { x: q.clientX, y: q.clientY, base: e.shiftKey ? S.sel.slice() : [], moved: false, id: e.pointerId }; try { S.doc.documentElement.setPointerCapture(e.pointerId); } catch (er) { /* 잡기 실패해도 틀 안에서는 된다 */ } return; }
+    const background = backdrop&&!S.sel.includes(backdrop) ? backdrop : null;
+    if (empty || background) { e.preventDefault(); if (!e.shiftKey && !background) clearSel(); S.cycled = null; press = null; marq = { x: q.clientX, y: q.clientY, base: e.shiftKey ? S.sel.slice() : [], background, moved: false, id: e.pointerId }; try { S.doc.documentElement.setPointerCapture(e.pointerId); } catch (er) { /* 잡기 실패해도 틀 안에서는 된다 */ } return; }
     e.preventDefault();
-    if (e.shiftKey) { setSel(S.sel.includes(t) ? S.sel.filter((x) => x !== t) : [...S.sel, t]); S.cycled = null; press = null; return; }
+    if (e.shiftKey) {
+      setSel([...S.sel, t]); S.cycled = null; press = null;
+      if (!t.closest('td,th')) dragging = { x: q.clientX, y: q.clientY, moved: false, els: S.sel.slice(), last: { x: 0, y: 0 }, s: scaleOf(t) };
+      return;
+    }
     press = { x: q.clientX, y: q.clientY, again: S.sel.length === 1 && S.sel[0] === t };
     if (!S.sel.includes(t)) { setSel([t]); S.cycled = null; }
     if (t.closest('td,th')) return;
     dragging = { x: q.clientX, y: q.clientY, moved: false, els: S.sel.slice(), last: { x: 0, y: 0 }, s: scaleOf(t) };
   }, true);
   win.addEventListener('pointermove', (e) => {
+    win.__heLinkCursor(e);
+    if (linkPress && (Math.abs(e.clientX - linkPress.x) >= 4 || Math.abs(e.clientY - linkPress.y) >= 4)) linkPress.moved = true;
     if (S.mode === 'view') return; e.stopImmediatePropagation();
     if (marq && !e.buttons) { marq = null; S.marq = null; ui().syncOverlay(); } // 버튼을 뗀 뒤라면(틀 밖에서 뗌) 범위 선택을 끝낸다
     if (marq) { const q = pt(e); if (!marq.moved && Math.abs(q.clientX - marq.x) + Math.abs(q.clientY - marq.y) < 4) return; marq.moved = true; S.marq = boxOf(marq.x, marq.y, q.clientX, q.clientY); ui().syncOverlay(); return; }
@@ -143,12 +199,19 @@ function hookEvents(win) {
     moveBy(dragging.els, dx - dragging.last.x, dy - dragging.last.y); dragging.last = { x: dx, y: dy }; ui().syncOverlay();
   }, true);
   const up = (e) => {
+    if (e.type === 'pointercancel') linkPress = null;
     if (S.mode === 'view') return; e.stopImmediatePropagation();
     if (marq) { const m = marq, r = S.marq; marq = null; S.marq = null; try { S.doc.documentElement.releasePointerCapture(m.id); } catch (er) { /* 이미 풀림 */ }
-      if (m.moved && r) { const got = inBox(r).filter((x) => !m.base.includes(x)); setSel([...m.base, ...got]); } else ui().syncOverlay(); press = null; return; }
+      if (e.type === 'pointerup' && m.moved && r) { const got = inBox(r).filter((x) => x !== m.background && !m.base.includes(x)); setSel([...m.base, ...got]); }
+      else if (e.type === 'pointerup' && m.background) setSel([...m.base, m.background]);
+      else ui().syncOverlay(); press = null; return; }
     const moved = dragging && dragging.moved;
     if (moved) end(T('op.move'), dragging.els); dragging = null;
     // 이미 고른 요소를 움직이지 않고 다시 누르면 아래 요소로. 더블클릭의 두 번째 누름은 빼고 센다.
+    if (press?.remove) {
+      if (!moved && e.type === 'pointerup') setSel(S.sel.filter((item) => item !== press.remove));
+      press = null; return;
+    }
     const now = e.timeStamp, quick = now - lastUp < 400; lastUp = now;
     // 고른 묶음을 움직이지 않고 누르면: 여럿이면 누른 것 하나로 좁히고, 하나면 누른 자리의 안쪽 요소로 내려간다(표 → 칸).
     // 안쪽 내려가기는 아래 순환보다 먼저 본다 — 바탕·테두리 없는 표는 layersAt 목록에 없어 순환이 듣지 않는다(계획 3-1의 2).
@@ -167,16 +230,34 @@ function hookEvents(win) {
   // 글자를 고르는 동안 굵게 눌림 표시를 고른 글자 기준으로 맞춘다
   win.document.addEventListener('selectionchange', () => { if (S.editing) ui().onSelect(); });
   for (const t of ['mousedown', 'mouseup', 'click', 'auxclick', 'touchstart', 'touchend', 'wheel', 'contextmenu', 'dragstart', 'submit']) {
-    win.addEventListener(t, (e) => { if (S.bypass || S.mode === 'view') return; if (S.editing && S.editing.contains(e.target)) { e.stopImmediatePropagation(); return; } e.stopImmediatePropagation(); if (t !== 'wheel' && t !== 'mousedown') e.preventDefault(); }, { capture: true, passive: false });
+    win.addEventListener(t, (e) => {
+      if (S.bypass || S.mode === 'view') return;
+      if (t === 'click') {
+        const down = linkPress;
+        linkPress = null;
+        const link = down && mayOpenLink() && e.isTrusted && e.button === 0 && linkKeyDown(e) && linkAt(e.target);
+        if (link && !down.moved && down.anchor === link.anchor && down.href === link.href
+          && Math.abs(e.clientX - down.x) < 4 && Math.abs(e.clientY - down.y) < 4) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          window.open(link.href, '_blank', 'noopener');
+          return;
+        }
+      }
+      e.stopImmediatePropagation();
+      if (S.editing && S.editing.contains(e.target)) return;
+      if (t !== 'wheel' && t !== 'mousedown') e.preventDefault();
+    }, { capture: true, passive: false });
   }
   win.addEventListener('dblclick', (e) => {
     if (S.mode === 'view') return; e.stopImmediatePropagation(); e.preventDefault();
+    if (mayOpenLink() && linkKeyDown(e) && linkAt(e.target)) return;
     // 다시 눌러 아래 글자까지 내려갔으면 맨 위 글자가 아니라 그 글자를 고친다.
     const q = pt(e);
     const hit = layersAt(q.clientX, q.clientY), down = [cycledFrom && e.timeStamp - cycledFrom.at < 600 ? cycledFrom.el : null, S.cycled].find((x) => x && hit.includes(x) && x.tagName !== 'IMG' && x.tagName.toLowerCase() !== 'svg' && x.textContent.trim());
     cycledFrom = null;
     const t = down || textAt(q) || textByBox(q.clientX, q.clientY) || pick(under(q));
-    if (t && t.tagName !== 'IMG' && t.tagName.toLowerCase() !== 'svg' && t.textContent.trim()) startText(t);
+    if (t && t.tagName !== 'IMG' && t.tagName.toLowerCase() !== 'svg' && (t.textContent.trim() || t.hasAttribute('data-shape'))) startText(t);
   }, true);
   for (const t of ['keydown', 'keyup', 'keypress']) win.addEventListener(t, (e) => { if (S.bypass || S.mode === 'view') return; e.stopImmediatePropagation(); if (t === 'keydown') onKey(e); }, true);
   win.addEventListener('paste', onPaste, true);
@@ -190,6 +271,7 @@ async function onPaste(e) {
 // 한글 입력 상태에서도 듣도록 key가 아니라 code로 판정한다.
 function onKey(e) {
   if (e.isComposing) return; const mod = e.ctrlKey || e.metaKey, c = e.code;
+  if (ui().cropKey?.(e)) return;
   if (mod && c === 'KeyS') { e.preventDefault(); if (e.shiftKey) saveAs(); else save(); return; }
   if (mod && c === 'KeyO' && !e.shiftKey && !e.altKey) { e.preventDefault(); ui().onOpenKey(); return; } // ⑧e 다른 파일 열기(브라우저 기본 열기를 막는다)
   if (mod && c === 'KeyP' && !e.shiftKey && !e.altKey) { e.preventDefault(); ui().onPrintKey(); return; } // PDF로 저장 — 글자 입력 중에도(계획 _docs/20261105_04 3b)
@@ -201,7 +283,7 @@ function onKey(e) {
   if (mod && c === 'KeyD') { e.preventDefault(); dupEl(); return; }
   if (c === 'Delete' || c === 'Backspace') { e.preventDefault(); removeSel(); return; }
   if (c === 'Escape') { if (S.mode === 'comment' && !S.sel.length) { ui().onEsc(); return; } clearSel(); return; }
-  if (c === 'Enter' && sel1()) { e.preventDefault(); if (sel1().textContent.trim() && sel1().tagName !== 'IMG') startText(sel1()); return; }
+  if (c === 'Enter' && sel1()) { e.preventDefault(); if (sel1().tagName !== 'IMG' && sel1().localName !== 'svg' && (sel1().textContent.trim() || sel1().hasAttribute('data-shape'))) startText(sel1()); return; }
   const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[c];
   if (arrow) {
     e.preventDefault(); const k = e.shiftKey ? 10 : 1;

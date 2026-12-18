@@ -30,11 +30,50 @@ on('#bSideFold',()=>fold('side-off',true,'side'));on('#bSideOpen',()=>fold('side
 if(pref('side')==='1')document.body.classList.add('side-off');
 // 글자색 팔레트: 덱의 대표색 + 기본색
 const BASE=['#111827','#FFFFFF','#5A5570','#1C60EF','#0A2548','#FF6B47','#E11D48','#059669','#F59E0B','#8B5CF6'];
-function swatches(box,list){box.innerHTML='';list.forEach((c)=>{const b=document.createElement('button');b.type='button';b.style.background=c;b.title=c;b.onclick=(e)=>{e.stopPropagation();pickColor(c)};box.appendChild(b)})}
+function swatches(box,list,apply=pickColor){box.innerHTML='';list.forEach((c)=>{const b=document.createElement('button');b.type='button';b.style.background=c;b.title=c;b.onclick=(e)=>{e.stopPropagation();apply(c)};box.appendChild(b)})}
 function pickColor(c){$('#chip').style.background=c;$('#iColor').value=c.length===7?c.toLowerCase():c;H.setColor(c);document.querySelectorAll('.menu.open').forEach((x)=>x.classList.remove('open'))}
 $('#bColor').addEventListener('click',()=>{const p=H.palette(10);swatches($('#pal'),p.length?p:BASE.slice(0,5));swatches($('#palBase'),BASE)});
 $('#colorMenu').addEventListener('click',(e)=>e.stopPropagation());
 on('#bColorMore',()=>{const i=$('#iColor');try{i.showPicker()}catch(e){i.click()}});
+function menuChoice(menu,key,action){
+ const b=document.createElement('button');b.type='button';b.className='mi';b.dataset.i18n=key;
+ b.addEventListener('click',()=>{menu.classList.remove('open');action()});menu.appendChild(b);return b;
+}
+menuChoice(bViewStart,'ui.presentCurrent',()=>H.presentView());
+menuChoice(bViewStart,'ui.presentFirst',()=>H.presentView(0));
+for(const kind of ['rect','round','ellipse','line','arrow'])menuChoice(shapeMenu,'ui.shape'+kind,()=>H.addShape(kind));
+function paintMenu(menu,apply,transparent){
+ const box=document.createElement('div');box.className='pal';menu.appendChild(box);
+ const done=(color)=>{apply(color);menu.classList.remove('open')};
+ $('#'+menu.id.slice(0,-4)).addEventListener('click',()=>{const palette=H.palette(10);swatches(box,palette.length?palette:BASE,done)});
+ if(transparent)menuChoice(menu,'ui.noFill',()=>done('transparent'));
+ const custom=document.createElement('input');custom.type='color';custom.className='tool-native-color';
+ custom.addEventListener('change',()=>done(custom.value));menu.appendChild(custom);
+ menuChoice(menu,'ui.moreColor',()=>{try{custom.showPicker()}catch(error){custom.click()}});
+}
+paintMenu(fillMenu,H.setFill,true);paintMenu(shapeFill,H.setFill,true);
+const shapeLine=()=>['line','arrow'].includes(S.sel[0]?.dataset.shape);
+paintMenu(shapeColor,(c)=>H.formatShape(shapeLine()?'stroke':'border-color',c),false);
+for(const n of [0,1,2,4,8]){
+ const item=menuChoice(shapeWidth,'ui.noBorder',()=>H.formatShape(shapeLine()?'stroke-width':'border-width',n+'px'));
+ if(n){item.removeAttribute('data-i18n');item.textContent=n+' px'}
+}
+function contextualButtons(){
+ const target=S.sel.length===1?S.sel[0]:null,picture=target?.tagName==='IMG',shape=!!target?.dataset?.shape,linear=shapeLine();
+ $('#ribbon [data-slot=picture]').parentElement.hidden=!picture;
+ $('#ribbon [data-slot=shape]').parentElement.hidden=!shape;
+ for(const id of ['#bCrop','#bUncrop','#bRatio','#bImg'])$(id).hidden=!picture;
+ $('#bShapeFill').parentElement.hidden=!shape||linear;
+ for(const [id,key] of [['#bShapeColor',linear?'ui.lineColor':'ui.borderColor'],['#bShapeWidth',linear?'ui.lineWidth':'ui.borderWidth']]){
+  const b=$(id);b.parentElement.hidden=!shape;b.querySelector('.rl').dataset.i18n=key;b.dataset.i18nAttr='title:'+key+';aria-label:'+key;window.HE_LANG.apply(b.parentElement);
+ }
+ $('#bFill').disabled=!S.sel.some(el=>el.localName!=='svg');
+}
+on('#bCrop',()=>{const target=S.sel[0];if(target?.tagName==='IMG')startCrop(target)});
+on('#bUncrop',()=>H.cropPicture(S.sel[0],null));
+on('#bRatio',H.pictureRatio);
+window.HE_LANG.apply($('#title'));window.HE_LANG.apply($('#ribbon'));
+contextualButtons();
 // 코멘트와 AI
 on('#bComment',()=>setCommentMode(S.mode!=='comment'));
 on('#bAI',async()=>{closePop();const n=H.commentCount();if(!n){setCommentMode(true);msg(tt('msg.needComment'));return}
@@ -50,7 +89,10 @@ on('#bRowAdd',()=>H.rowAdd());on('#bColAdd',()=>H.colAdd());on('#bRowDel',()=>H.
 const DEL_ICON=$('#bSDel svg').innerHTML,HIDE_ICON='<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-3 3.8M6.6 6.6A17 17 0 0 0 2.5 12s3.5 7 9.5 7a10 10 0 0 0 4.2-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',SHOW_ICON='<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="3"/>';
 let delMode='del';
 function slideButtons(){const live=!!S.live,course=!!S.course,cur=H.slides()[S.cur];
- $('#bSPrev').disabled=$('#bSNext').disabled=$('#bSDel').disabled=live;$('#bSDup').disabled=live||course;
+ $('#bSDel').disabled=live;$('#bSDup').disabled=live||course;
+ const unavailable=!live&&H.presentationStart()<0;
+ $('#bView').disabled=unavailable;$('#bViewStart').disabled=live||unavailable;
+ if(!live)$('#bView').title=tt(unavailable?'ui.noVisibleSlides':'mini.view');
  const mode=!course?'del':(cur&&cur.hasAttribute('data-deck-skip')?'show':'hide');
  const dup=$('#bSDup'),dupTip=course?'menu.slideDupCourse':'menu.slideDup';
  if(dup.dataset.tipKey!==dupTip){dup.dataset.tipKey=dupTip;dup.dataset.i18nAttr='title:'+dupTip+';aria-label:'+dupTip;window.HE_LANG.apply(dup.parentElement)}
@@ -59,8 +101,16 @@ function slideButtons(){const live=!!S.live,course=!!S.course,cur=H.slides()[S.c
  b.dataset.i18nAttr='title:'+key[0]+';aria-label:'+key[0];b.querySelector(':scope > span[data-i18n]:not(.rl)').dataset.i18n=key[1];b.querySelector(':scope > .rl').dataset.i18n=key[2];
  b.querySelector('svg').innerHTML={del:DEL_ICON,hide:HIDE_ICON,show:SHOW_ICON}[mode];b.classList.toggle('dg',mode==='del');window.HE_LANG.apply(b.parentElement)}
 // 슬라이드 삭제는 확인 창을 거친다(되돌리기는 Ctrl+Z). 한 장뿐이면 지우지 않는다(delSlide와 같음).
-on('#bSDup',()=>H.dupSlide());on('#bSDel',()=>{if(S.course){H.toggleHide();return}const total=H.slides().length;if(total<2)return;$('#delBody').textContent=tt('dlg.delBody',{n:S.cur+1,total});const d=$('#dlgDel');d.returnValue='';d.showModal()});
-$('#dlgDel').addEventListener('close',()=>{if($('#dlgDel').returnValue==='go')H.delSlide()});on('#bSPrev',()=>H.moveSlide(-1));on('#bSNext',()=>H.moveSlide(1));
+let slideDeleteAction=null;
+function askSlideDelete(body,action){
+ const d=$('#dlgDel');if(d.open)return;
+ $('#delBody').textContent=body;slideDeleteAction=action;d.returnValue='';d.showModal();
+}
+on('#bSDup',()=>H.dupSlide());on('#bSDel',()=>{if(S.course){H.toggleHide();return}const total=H.slides().length;if(total<2)return;askSlideDelete(tt('dlg.delBody',{n:S.cur+1,total}),H.delSlide)});
+$('#dlgDel').addEventListener('close',()=>{
+ const action=slideDeleteAction;slideDeleteAction=null;
+ if($('#dlgDel').returnValue==='go')action?.();
+});
 on('#bSteps',()=>{H.toggleSteps();$('#bSteps').setAttribute('aria-pressed',String(S.stepsOpen))});
 // 글자 정렬: 누를 때마다 바뀌던 한 버튼 대신 ⋯ 메뉴의 세 항목(누른 대로 된다 — 흐름 점검 지적)
 for(const b of document.querySelectorAll('[data-align]'))b.addEventListener('click',()=>H.align(b.dataset.align));

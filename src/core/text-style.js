@@ -1,6 +1,18 @@
 // 글자 서식: 색·크기·굵게·정렬과 덱 대표색
 // 이 파일은 단독 모듈이 아니다. build-single.mjs가 src/core·src/save 조각을 정해진 순서로 한 함수 안에 이어 붙인다(같은 범위를 쓴다).
 // ---------- 요소 작업 ----------
+function setFill(color) {
+  const list = S.sel.filter((element) => element.localName !== 'svg');
+  if (!list.length) return;
+  finishText();
+  op(T('ui.fill'), () => {
+    for (const element of list) {
+      setStyle(element, 'background-color', color);
+      if (CS(element).backgroundImage !== 'none') setStyle(element, 'background-image', 'none');
+    }
+  }, list);
+}
+api.setFill = setFill;
 const sel1 = () => S.sel[0];
 const textTargets = (el) => { const r = [el]; el.querySelectorAll('*').forEach((c) => { if (c.style && (c.style.color || c.style.fontSize || c.childNodes.length)) r.push(c); }); return r; };
 const hasRange = () => { if (!S.editing) return false; const s = S.win.getSelection(); return s && !s.isCollapsed && S.editing.contains(s.anchorNode); };
@@ -9,8 +21,34 @@ function withRange(style) {
   for (const k in style) sp.style[k] = style[k];
   sp.appendChild(rng.extractContents()); rng.insertNode(sp); s.removeAllRanges(); const r2 = S.doc.createRange(); r2.selectNodeContents(sp); s.addRange(r2);
 }
+// 선택 영역 안의 글자 조각마다 칠한다. 색을 준 바깥 span으로 감싸면 안쪽 span의 기존 색이 이긴다.
+function colorRange(color) {
+  const selection = S.win.getSelection(), range = selection.getRangeAt(0);
+  const pieces = textsIn(S.editing, range, true).map(node => ({
+    node,
+    start: node === range.startContainer ? range.startOffset : 0,
+    end: node === range.endContainer ? range.endOffset : node.length,
+  })).filter(({ start, end }) => end > start);
+  const painted = [];
+  for (const { node, start, end } of pieces) {
+    const parent = node.parentElement;
+    if (start === 0 && end === node.length && parent.tagName === 'SPAN' && parent.childNodes.length === 1) {
+      setStyle(parent, 'color', color);
+      painted.push(node);
+      continue;
+    }
+    if (end < node.length) node.splitText(end);
+    const selected = start ? node.splitText(start) : node;
+    const span = S.doc.createElement('span');
+    span.style.color = color;
+    selected.before(span);
+    span.appendChild(selected);
+    painted.push(selected);
+  }
+  if (painted.length) selection.setBaseAndExtent(painted[0], 0, painted.at(-1), painted.at(-1).length);
+}
 function setColor(c) {
-  if (hasRange()) { S.textOp = true; withRange({ color: c }); return; }
+  if (hasRange()) { S.textOp = true; colorRange(c); return; }
   const list = S.sel; if (!list.length) return;
   // 안쪽 글자가 덱의 클래스로 색을 따로 받으면 바깥에만 칠해서는 안 바뀐다. 글자를 직접 가진 안쪽 요소에도 칠한다.
   const ownsText = (k) => [...k.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
@@ -61,9 +99,9 @@ function setSize(px) {
 }
 // 굵게 판정(계획 _docs/20261109_03 1번): 고른 글자가 전부 굵으면 끄고, 하나라도 아니면 켠다. 워드·파워포인트와 같은 규칙.
 const isBoldText = (t) => +CS(t.parentElement).fontWeight >= 600;
-function textsIn(root, rng) {
+function textsIn(root, rng, includeWhitespace = false) {
   const out = [], w = S.doc.createTreeWalker(root, 4);
-  for (let t = w.nextNode(); t; t = w.nextNode()) if (t.data.trim() && (!rng || rng.intersectsNode(t)) && !t.parentElement.closest('svg')) out.push(t);
+  for (let t = w.nextNode(); t; t = w.nextNode()) if ((includeWhitespace ? t.length : t.data.trim()) && (!rng || rng.intersectsNode(t)) && !t.parentElement.closest('svg')) out.push(t);
   return out;
 }
 const allBold = (list) => list.length > 0 && list.every(isBoldText);

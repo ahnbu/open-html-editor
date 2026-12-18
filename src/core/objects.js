@@ -47,6 +47,59 @@ function addTextBox(text) {
   t.style.width = Math.round(w * 0.3) + 'px';
   return placeNew(t, Math.round(w * 0.1), Math.round((sec.offsetHeight || 720) * 0.15));
 }
+function addShape(kind) {
+  const slide = slides()[S.cur];
+  if (!slide || !['rect', 'round', 'ellipse', 'line', 'arrow'].includes(kind)) return;
+  const w = slide.offsetWidth || 1280, height = slide.offsetHeight || 720;
+  const linear = kind === 'line' || kind === 'arrow';
+  const shape = linear ? S.doc.createElementNS('http://www.w3.org/2000/svg', 'svg') : S.doc.createElement('div');
+  shape.setAttribute('data-shape', kind);
+  shape.style.width = Math.round(w * .24) + 'px';
+  shape.style.height = Math.round(height * (linear ? .10 : .18)) + 'px';
+  shape.style.zIndex = '50';
+  if (linear) {
+    shape.setAttribute('viewBox', '0 0 300 70');
+    shape.setAttribute('preserveAspectRatio', 'none');
+    shape.style.stroke = '#0a2548'; shape.style.strokeWidth = '3'; shape.style.fill = 'none';
+    const path = S.doc.createElementNS(shape.namespaceURI, 'path');
+    path.setAttribute('d', kind === 'arrow' ? 'M5 35H292m-20-20 20 20-20 20' : 'M5 35H295');
+    path.setAttribute('vector-effect', 'non-scaling-stroke');
+    shape.appendChild(path);
+  } else {
+    shape.style.backgroundColor = '#ff6b47';
+    shape.style.border = '0 solid #0a2548';
+    shape.style.borderRadius = kind === 'round' ? '12px' : kind === 'ellipse' ? '50%' : '0';
+    shape.style.fontSize = Math.round(w / 40) + 'px';
+    shape.style.color = '#111827';
+  }
+  return placeNew(shape, Math.round(w * .33), Math.round(height * .37));
+}
+function formatShape(property, value) {
+  const shape = sel1()?.closest('[data-shape]');
+  if (!shape) return;
+  op(T('ui.shapeFormat'), () => setStyle(shape, property, value), [shape]);
+}
+api.addShape = addShape;
+api.formatShape = formatShape;
+function cropInsets(el) {
+  const match = /^inset\(\s*((?:[\d.]+%\s*){1,4})\)$/.exec(CS(el).clipPath || '');
+  if (!match) return [0, 0, 0, 0];
+  const [t, r = t, b = t, l = r] = match[1].trim().split(/\s+/).map(parseFloat);
+  return [t, r, b, l];
+}
+function cropPicture(el, values) {
+  if (!el || el.tagName !== 'IMG') return;
+  const value = values?.some(Boolean) ? 'inset(' + values.map(n => n + '%').join(' ') + ')' : 'none';
+  op(T('ui.crop'), () => setStyle(el, 'clip-path', value), [el]);
+}
+api.cropInsets = cropInsets;
+api.cropPicture = cropPicture;
+api.pictureRatio = () => {
+  const el = imgTarget();
+  if (!el?.naturalWidth || !el.naturalHeight) return;
+  const width = el.offsetWidth;
+  op(T('ui.pictureRatio'), () => setStyle(el, 'height', Math.round(width * el.naturalHeight / el.naturalWidth) + 'px'), [el]);
+};
 const toData = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 // 그림 위에 덧씌운 요소를 골랐어도 그 아래 그림을 대상으로 삼는다.
 function imgTarget() {

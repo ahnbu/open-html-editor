@@ -15,6 +15,7 @@ const bootDone = () => document.documentElement.classList.remove('he-boot');
     try {
       await H.openText(draft ? draft.text : course.html, course.name, course.files(), course);
       if (draft) { S.saveLost = true; state(); }
+      buildSetup.open();
     } catch (e) {
       console.error('course deck', e);
     } finally {
